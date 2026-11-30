@@ -7,15 +7,16 @@
 #
 # Content-Security-Policy, one origin per real dependency (task ofzusg, 2026-11-30):
 #   script-src   unpkg.com/lucide@0.344.0/ (icons, index.html), AdSense
-#                (pagead2 + tpc.googlesyndication, ep2.adtrafficquality),
+#                (pagead2 + tpc.googlesyndication, *.adtrafficquality.google),
 #                GA4 (googletagmanager), Plausible, Harbor SEO snippet
 #                (outgoing-oyster-428.convex.site), Cloudflare Web Analytics
 #                beacon (static.cloudflareinsights.com; injected at the edge,
 #                not in the repo).
 #   connect-src  GA4 collect (*.google-analytics.com, *.analytics.google.com),
-#                AdSense/ad-quality (pagead2, *.adtrafficquality.google),
+#                AdSense/ad-quality (pagead2, *.adtrafficquality.google,
+#                stats.g.doubleclick.net),
 #                Plausible, Harbor, Cloudflare RUM (cloudflareinsights.com).
-#   frame-src    AdSense ad frames (googleads.g.doubleclick.net,
+#   frame-src    AdSense ad frames (*.g.doubleclick.net, pagead2,
 #                tpc.googlesyndication.com, www.google.com, ad-quality).
 #   img-src      https: stays broad: AdSense creatives and Harbor infographics
 #                (outgoing-oyster-428.convex.cloud) come from many hosts.
@@ -31,4 +32,4 @@
   X-Frame-Options: SAMEORIGIN
   X-XSS-Protection: 1; mode=block
   Referrer-Policy: strict-origin-when-cross-origin
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com/lucide@0.344.0/ https://pagead2.googlesyndication.com https://tpc.googlesyndication.com https://ep2.adtrafficquality.google https://www.googletagmanager.com https://plausible.io https://outgoing-oyster-428.convex.site https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://pagead2.googlesyndication.com https://*.adtrafficquality.google https://plausible.io https://outgoing-oyster-428.convex.site https://cloudflareinsights.com; frame-src https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://www.google.com https://*.adtrafficquality.google; object-src 'none'; base-uri 'self'; form-action 'self' mailto:; frame-ancestors 'self'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com/lucide@0.344.0/ https://pagead2.googlesyndication.com https://tpc.googlesyndication.com https://*.adtrafficquality.google https://www.googletagmanager.com https://plausible.io https://outgoing-oyster-428.convex.site https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://pagead2.googlesyndication.com https://*.adtrafficquality.google https://stats.g.doubleclick.net https://plausible.io https://outgoing-oyster-428.convex.site https://cloudflareinsights.com; frame-src https://*.g.doubleclick.net https://pagead2.googlesyndication.com https://tpc.googlesyndication.com https://www.google.com https://*.adtrafficquality.google; object-src 'none'; base-uri 'self'; form-action 'self' mailto:; frame-ancestors 'self'; upgrade-insecure-requests

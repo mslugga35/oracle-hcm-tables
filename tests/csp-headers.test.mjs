@@ -153,6 +153,29 @@ test('vercel.json carries the same CSP as _headers (previews match production)',
   assert.equal(get('x-frame-options'), 'SAMEORIGIN');
 });
 
+test('CSP uses only known directive names (a typo silently disables a directive)', () => {
+  const known = new Set(['default-src', 'script-src', 'style-src', 'font-src', 'img-src', 'connect-src', 'frame-src',
+    'object-src', 'base-uri', 'form-action', 'frame-ancestors', 'upgrade-insecure-requests', 'media-src', 'worker-src',
+    'manifest-src', 'child-src', 'report-uri', 'report-to']);
+  for (const d of Object.keys(csp)) assert.ok(known.has(d), `unknown CSP directive "${d}"`);
+  // Cloudflare Pages ignores header lines over 2000 characters.
+  assert.ok(globalHeaders()['content-security-policy'].length < 1900, 'CSP line too close to the 2000-char _headers limit');
+});
+
+test('no SRI integrity= on third-party scripts that change without notice (gtag, AdSense, Plausible)', () => {
+  // obiee-federation-subject-area-conflicts and obiee-subquery-joins-otbi shipped invented sha384
+  // values; the browser refused all three scripts on those pages (2026-11-30).
+  const bad = [];
+  for (const file of htmlFiles()) {
+    for (const m of readFileSync(file, 'utf8').matchAll(/<script\b[^>]*>/gi)) {
+      if (/integrity=/i.test(m[0]) && /googletagmanager|googlesyndication|plausible\.io/.test(m[0])) {
+        bad.push(file.slice(staticDir.length));
+      }
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
 test('SPA assets use root-absolute paths so /table/<NAME> deep links load', () => {
   // Under /table/X a relative "data/..." resolves to /table/data/..., which the
   // Pages SPA fallback answers with index.html: JSON parse fails ("Table Not Found")
