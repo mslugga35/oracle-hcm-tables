@@ -102,7 +102,7 @@
         <h1>Understanding Oracle HCM PER_ALL_PEOPLE_F Table</h1>
         <div class="blog-article-meta">
           <time datetime="2026-09-07T11:27:52.000Z">September 7, 2026</time>
-          <span>19 min read</span>
+          <span>9 min read</span>
           <address rel="author">Oracle HCM Tables </address>
         </div>
         
@@ -122,12 +122,12 @@
     <td>Understanding its history and effective dating is essential to produce accurate current-state reports. See how this ties to your HCM data model.</td>
   </tr>
   <tr>
-    <td><strong>Filtering for current state is the #1 cause of inflated headcount</strong></td>
+    <td><strong>Filtering for current state is a common cause of inflated headcount</strong></td>
     <td>Always apply EFFECTIVE_LATEST_CHANGE and date filters to avoid duplicates and miscounts in OTBI reporting and BI Publisher outputs.</td>
   </tr>
   <tr>
     <td><strong>OTBI vs BI Publisher for PER_ALL_PEOPLE_F based reporting</strong></td>
-    <td>OTBI is great for standard views; BI Publisher with fast formula can handle customized layouts and complex calculations for EEO-1/ACA style reports.</td>
+    <td>OTBI is great for standard views; BI Publisher can handle customized layouts and complex calculations for EEO-1/ACA style reports.</td>
   </tr>
   <tr>
     <td><strong>HDL data loader integrates PER_ALL_PEOPLE_F with care</strong></td>
@@ -162,24 +162,24 @@
 <p>PER_ALL_PEOPLE_F is referenced by many modules in the HCM data model. When you pull person-level data into OTBI or BI Publisher, you need to respect the date-effective semantics and the latest change indicators to avoid mismatches between current state and historical records. This is why the right practice is to align your queries with the table’s history windows and use consistent filters across modules.</p>
 
 <h2>How Understanding Oracle HCM PER_ALL_PEOPLE_F Table drives OTBI reporting and BI Publisher</h2>
-<p>OTBI reporting is a powerful, business-user friendly way to surface the PER_ALL_PEOPLE_F data. But OTBI also has limitations when you need raw legislative data or highly customized calculations. In those cases, BI Publisher with a fast formula becomes essential. The goal is to surface the right data through the right tool, not to force a single tool to do everything.</p>
+<p>OTBI reporting is a powerful, business-user friendly way to surface the PER_ALL_PEOPLE_F data. But OTBI also has limitations when you need raw legislative data or highly customized calculations. In those cases, BI Publisher becomes essential. The goal is to surface the right data through the right tool, not to force a single tool to do everything.</p>
 
-<p>For OTBI reporting, you’ll lean on standardized subject areas to pull person attributes and cross-reference with assignment-like views. When those subject areas don’t expose the details you need for EEO-1 calculations or ACA FTE, BI Publisher paired with fast formula logic provides the flexibility to produce precise, production-ready outputs. This is where the distinction between logical SQL in OTBI and physical SQL for BI Publisher becomes real.</p>
+<p>For OTBI reporting, you’ll lean on standardized subject areas to pull person attributes and cross-reference with assignment-like views. When those subject areas don’t expose the details you need for EEO-1 calculations or ACA FTE, BI Publisher provides the flexibility to produce precise, production-ready outputs. This is where the distinction between logical SQL in OTBI and physical SQL for BI Publisher becomes real.</p>
 
-<p>We often see teams fall into a pattern: they try to extract everything in OTBI and end up with broad results and duplications. The right approach is to use OTBI for the common, then switch to BI Publisher for the edge cases and compliance reports. For PER_ALL_PEOPLE_F, that balance is the difference between a 95 percent clean run and a data storm.</p>
+<p>We often see teams fall into a pattern: they try to extract everything in OTBI and end up with broad results and duplications. The right approach is to use OTBI for the common, then switch to BI Publisher for the edge cases and compliance reports. For PER_ALL_PEOPLE_F, that balance is the difference between a clean run and a data storm.</p>
 
 <div style="text-align: center; margin: 20px 0;">
   <a href="https://hcm-tables.com/compliance-sql-pack" target="_blank">Compliance SQL Pack</a>
 </div>
 
 <h2>Common patterns and pitfalls when working with PER_ALL_PEOPLE_F</h2>
-<p>The table is part of a broader set of date-effective history tables. You should expect to work with suffixes like _F for the full history and _TL for translation history. The pattern that trips teams most often is assuming the current row in PER_ALL_PEOPLE_F represents the entire history set. In reality, you must filter on the effective date, the effective end date, and the latest change indicator to avoid duplicates or outdated data in your reports.</p>
+<p>The table is part of a broader set of date-effective history tables. You should expect to work with suffixes like _F for date-effective history and _TL for translated text. The pattern that trips teams most often is assuming the current row in PER_ALL_PEOPLE_F represents the entire history set. In reality, you must filter on the effective date, the effective end date, and the latest change indicator to avoid duplicates or outdated data in your reports.</p>
 
 <blockquote style="border-left: 4px solid #ccc; padding-left: 12px; color: #555;">
-  "That single column eliminates 95% of duplicate row problems."
+  "That single column prevents a common source of duplicate rows."
 </blockquote>
 
-<p>In practice, you want to enforce a clear rule set when querying: always filter for the current state when that is the goal, and join to assignments or other core HR tables when your report requires a complete story of the employee. Another recurring rule is to use EFFECTIVE_LATEST_CHANGE = 'Y' on date-effective tables to ensure you pull the most current record for any given PERSON_ID. This is a simple but powerful guard rail for production-ready SQL.</p>
+<p>In practice, you want to enforce a clear rule set when querying: always filter for the current state when that is the goal, and join to assignments or other core HR tables when your report requires a complete story of the employee. Another recurring rule is to combine the as-of date range with EFFECTIVE_LATEST_CHANGE = 'Y' on PER_ALL_ASSIGNMENTS_M (PER_ALL_PEOPLE_F has no such column). This is a simple but powerful guard rail for production-ready SQL.</p>
 
 <h2>HDL data loader and Oracle HR tables integration</h2>
 <p>HDL data loader provides a robust path to load people data into the Oracle HCM environment. When you deploy HDL alone you still need to respect the PER_ALL_PEOPLE_F semantics and align with the actual HR data model. The loader handles batch operations cleanly, but you must still validate that the loaded data respects the date-effective windows and the current-state filters used by your downstream OTBI reports.</p>
@@ -191,15 +191,9 @@
 
 <p>Pricing for the Compliance SQL Pack is $499. It is designed to speed up compliant headcount calculations and auditability in 2026. If you are building reports that feed into EEO-1 reporting or ACA calculations, this pack gives you tested SQL templates that you can customize to your environment while keeping compliance calculations accurate.</p>
 
-<div class="stat-card" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 12px; padding: 24px; margin: 32px 0; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-  <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 16px;">
-    
-    <div style="color: white; font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;">Did You Know?</div>
-  </div>
-  <div style="color: white; font-size: 20px; font-weight: 700; line-height: 1.4;">There are 4 main HCM table types: _F, _TL, _VL, _B.</div>
-</div>
+
 <h2>Performance and query patterns for PER_ALL_PEOPLE_F in 2026</h2>
-<p>Performance optimization for PER_ALL_PEOPLE_F starts with understanding the data model and respecting date-effective history. Production-ready SQL relies on careful joins to related tables such as PER_ALL_ASSIGNMENTS_M and other HR views. We emphasize parameter binding and precise date predicates to avoid large, scan-heavy queries. For BI Publisher, fast formula becomes essential when you need calculated fields, such as FTE, headcount deltas, or age-based filters.</p>
+<p>Performance optimization for PER_ALL_PEOPLE_F starts with understanding the data model and respecting date-effective history. Production-ready SQL relies on careful joins to related tables such as PER_ALL_ASSIGNMENTS_M and other HR views. We emphasize parameter binding and precise date predicates to avoid large, scan-heavy queries.</p>
 
 <p>When building reports, always test with production-like data volumes. The risk is not just speed, but correctness. Missing a single date predicate or failing to filter for the latest change can produce inflated headcounts or misaligned demographic results. The right approach is to separate data extraction (OTBI) from formatting and calculation (BI Publisher) while maintaining consistent filtering rules across both paths.</p>
 
@@ -209,16 +203,15 @@
 <p>Example concept (adjust to your schema):</p>
 <pre>
 SELECT p.person_id,
-       p.full_name,
-       a.assignment_status
-  FROM PER_ALL_PEOPLE_F p
-  JOIN PER_ALL_ASSIGNMENTS_M a ON p.person_id = a.person_id
- WHERE p.effective_latest_change = 'Y'
-   AND a.effective_date <= :as_of_date
-   AND (a.effective_end_date IS NULL OR a.effective_end_date > :as_of_date);
+       a.assignment_status_type
+FROM PER_ALL_PEOPLE_F p
+JOIN PER_ALL_ASSIGNMENTS_M a ON p.person_id = a.person_id
+WHERE :as_of_date BETWEEN p.effective_start_date AND p.effective_end_date
+  AND :as_of_date BETWEEN a.effective_start_date AND a.effective_end_date
+  AND a.effective_latest_change = 'Y';
 </pre>
 
-<p>In OTBI you may rely on standard subject areas first, then switch to physical SQL when you hit a data nuance that OTBI cannot expose. If you need EEO-1 level precision, expect to augment OTBI with BI Publisher using a fast formula for precise calculations. This separation of logical SQL (OTBI) and physical SQL (BI Publisher) is a pattern we see repeatedly in 2026.</p>
+<p>In OTBI you may rely on standard subject areas first, then switch to physical SQL when you hit a data nuance that OTBI cannot expose. If you need EEO-1 level precision, expect to augment OTBI with BI Publisher for precise calculations. This separation of logical SQL (OTBI) and physical SQL (BI Publisher) is a pattern we see repeatedly in 2026.</p>
 
 <h2>Future-proofing your PER_ALL_PEOPLE_F work in 2026</h2>
 <p>As Oracle Fusion HCM continues to evolve, the data model remains large and complex. The rule of thumb is to keep your queries tightly scoped to the current state when you need present-day figures, and to maintain a clear lineage back to the historical data for audits and trend analysis. The data model grows, but your reporting discipline does not have to grow with it — you apply the same date-effective discipline, the same cross-table joins, and the same rigorous validation steps every time you touch PER_ALL_PEOPLE_F.</p>
@@ -226,17 +219,17 @@ SELECT p.person_id,
 <p>To stay aligned with best practices, refer to our Compliance SQL Pack for production-ready templates and stay connected to our core guidance on how to use HDL data loader and the right Oracle HR tables for your integration efforts.</p>
 
 <h2>Conclusion</h2>
-<p>Understanding Oracle HCM PER_ALL_PEOPLE_F Table is a cornerstone of accurate reporting in Oracle Fusion HCM. In 2026 we see that getting the current state right, and joining to the right related tables, is the difference between clean headcounts and noisy, duplicate results. The PER_ALL_PEOPLE_F table remains central to a robust HCM data model, and the right mix of OTBI reporting and BI Publisher with fast formula, together with HDL data loader practices, delivers production-ready, compliant reporting year after year.</p>
+<p>Understanding Oracle HCM PER_ALL_PEOPLE_F Table is a cornerstone of accurate reporting in Oracle Fusion HCM. In 2026 we see that getting the current state right, and joining to the right related tables, is the difference between clean headcounts and noisy, duplicate results. The PER_ALL_PEOPLE_F table remains central to a robust HCM data model, and the right mix of OTBI reporting and BI Publisher, together with HDL data loader practices, delivers production-ready, compliant reporting year after year.</p>
 
 <h2>Frequently Asked Questions</h2>
 <h3>What is PER_ALL_PEOPLE_F used for in Oracle Fusion HCM?</h3>
 <p>PER_ALL_PEOPLE_F stores person level data with date-effective history, enabling long-term tracking and cross-module reporting in a live Oracle HCM data model. It is a core table used in OTBI reporting and BI Publisher outputs to build accurate headcount and demographic reports.</p>
 
 <h3>How do I ensure I am reporting the current state with PER_ALL_PEOPLE_F?</h3>
-<p>Filter for the current state by applying EFFECTIVE_LATEST_CHANGE = 'Y' and constrain by the relevant date window. This approach eliminates duplicates and aligns with the latest employee records for headcount calculations.</p>
+<p>Filter for the current state with the as-of date window, and add EFFECTIVE_LATEST_CHANGE = 'Y' when you join PER_ALL_ASSIGNMENTS_M. This approach eliminates duplicates and aligns with the latest employee records for headcount calculations.</p>
 
 <h3>Is OTBI enough for PER_ALL_PEOPLE_F reporting, or should I use BI Publisher?</h3>
-<p>OTBI covers most standard reporting needs, but BI Publisher with fast formula is often required for complex calculations or non-standard formats such as EEO-1 and ACA style outputs. The two tools complement each other in 2026.</p>
+<p>OTBI covers most standard reporting needs, but BI Publisher is often required for complex calculations or non-standard formats such as EEO-1 and ACA style outputs. The two tools complement each other in 2026.</p>
 
 <h3>What is the role of HDL data loader when working with PER_ALL_PEOPLE_F?</h3>
 <p>HDL data loader enables controlled batch loading of person and HR data, ensuring data integrity with the date-effective history. It is important to validate the loaded data against PER_ALL_PEOPLE_F semantics and related HR tables.</p>
@@ -245,7 +238,7 @@ SELECT p.person_id,
 <p>Yes. The Compliance SQL Pack provides production-ready SQL for EEO-1 headcount, ACA FTE calculations, FLSA checks, and SOX audit trails, with a one-time purchase option and fast delivery.</p>
 
 <h3>What is the best way to structure queries for PER_ALL_PEOPLE_F today?</h3>
-<p>Plan a layered approach: start with OTBI for standard needs, then move to BI Publisher for edge cases requiring fast formula, and finally combine with HDL for data loading and validation. Always enforce date-effective predicates and latest-change constraints to maintain accuracy in 2026.</p>
+<p>Plan a layered approach: start with OTBI for standard needs, then move to BI Publisher for edge cases, and finally combine with HDL for data loading and validation. Always enforce date-effective predicates and latest-change constraints to maintain accuracy in 2026.</p>
 
 <p>For deeper guidance and ready-made SQL templates, explore the Compliance SQL Pack page on our site and review how the PER_ALL_PEOPLE_F table interacts with related HR tables to support accurate, compliant reporting in Oracle Fusion HCM.</p>
       </div>

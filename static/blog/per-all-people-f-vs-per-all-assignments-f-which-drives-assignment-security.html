@@ -102,7 +102,7 @@
         <h1>PER_ALL_PEOPLE_F vs PER_ALL_ASSIGNMENTS_F: Which Drives Assignment Security? (Oracle Fusion HCM, 2026)</h1>
         <div class="blog-article-meta">
           <time datetime="2026-09-14T11:11:47.000Z">September 14, 2026</time>
-          <span>19 min read</span>
+          <span>12 min read</span>
           <address rel="author">Oracle HCM Tables </address>
         </div>
         
@@ -189,18 +189,18 @@
 <h2>Oracle HRMS security profiles, secure view filtering, and “sec” definition</h2>
 <p>To answer “which drives assignment security,” you have to stop thinking in terms of a single table and start thinking in terms of secure views and security profiles. The security model includes unrestricted and restricted modes, and the definition of <em>sec</em> controls what secure views expose.</p>
 
-<p>There are two types of security profile: Unrestricted and Restricted. In an unrestricted profile, a responsibility has unrestricted access to data in Oracle HRMS tables. That means person vs assignment differences are less likely to show up as missing rows, because the secure view filtering aligns with base-table visibility.</p>
+
 
 <p>In restricted security profiles, things change. Restricted security profiles may restrict access to entities including <strong>People</strong> and <strong>Assignments</strong>. If you are evaluating <code>PER_ALL_PEOPLE_F vs PER_ALL_ASSIGNMENTS_F: Which Drives Assignment Security?</code> in 2026, this is the key mechanism that explains why different users see different assignment row sets.</p>
 
-<p>Also note the bypass scenario. When you connect to the APPS Oracle User with a restricted security profile you can access the secure tables directly if you want to bypass the security restrictions defined in your security profile. If your testing uses different connection patterns than your BI layer, you can get “contradictory” results.</p>
 
-<h2>Datetracking and effective rows: the #1 cause of inflated assignment counts</h2>
+
+<h2>Datetracking and effective rows: a common cause of inflated assignment counts</h2>
 <p>Even if security profiles are perfect, datetracking can still make it look like assignment security is wrong. PER_ALL_PEOPLE_F and PER_ALL_ASSIGNMENTS_F are datetracked, which means you have time-sliced rows. If your query logic is sloppy, you’ll see duplicates that are not duplicates, they’re different effective history slices.</p>
 
 <p>Your query returns 3 rows for every employee. Your headcount report is off by 200%.</p>
 
-<p>This is why developers and OTBI/BI Publisher analysts keep stumbling over the same pattern: they filter by business keys, not by the “current” effective slice. Most queries only want current state, and forgetting to filter for it is the #1 cause of inflated headcount numbers in Oracle HCM reporting.</p>
+<p>This is why developers and OTBI/BI Publisher analysts keep stumbling over the same pattern: they filter by business keys, not by the “current” effective slice. Most queries only want current state, and forgetting to filter for it is a common cause of inflated headcount numbers in Oracle HCM reporting.</p>
 
 <p>Here’s the practical rule we enforce in production-ready SQL:</p>
 
@@ -210,12 +210,12 @@
   <li>Join on person identifiers that match the same effective slice when you need alignment, not merely existence.</li>
 </ul>
 
-<p>That single column eliminates 95% of duplicate row problems.</p>
+<p>That single column prevents a common source of duplicate rows.</p>
 
 <p>In oracle fusion hcm reporting, the security profile decides which rows are eligible. The effective-slice filters decide how many rows eligible show up in your result set.</p>
 
 <h2>OTBI reporting vs physical SQL: where security enforcement actually happens</h2>
-<p>This is where teams often lose a day. OTBI reporting does not necessarily expose the raw legislative data or the full security inputs you can see with physical SQL. Most compliance reporting requires physical SQL because OTBI subject areas don't expose the raw legislative data needed for EEO-1 and ACA calculations.</p>
+<p>This is where teams often lose a day. OTBI reporting does not necessarily expose the raw legislative data or the full security inputs you can see with physical SQL. Compliance reporting often needs physical SQL, because OTBI subject areas may not expose all of the raw legislative data that EEO-1 and ACA calculations use.</p>
 
 <p>So, when you ask about <code>PER_ALL_PEOPLE_F vs PER_ALL_ASSIGNMENTS_F</code> and assignment security, your “answer” can change depending on whether you’re running OTBI reporting, BI Publisher, or direct SQL against the physical tables.</p>
 
@@ -257,18 +257,10 @@
 
 <p>We built HCM Tables specifically because Oracle's schema is so complex that even experienced HCM developers need a dedicated search engine for it (14,950 tables, 1.2 million columns). That complexity has a real cost. The fix is making sure you pull the correct columns for your <em>current slice</em> and your <em>security-relevant join keys</em>.</p>
 
-<p>For example, when building enterprise extracts, you often need safe time-sliced access patterns for unrelated but date-effective tables as well, like absence balances (see <a href="https://hcm-tables.com/table/ANC_ABSENCE_BALANCES_V" target="_blank">ANC_ABSENCE_BALANCES_V</a>) to validate your overall date handling strategy.</p>
+<p>For example, when building enterprise extracts, you often need safe time-sliced access patterns for unrelated but date-effective tables as well, like absence balances (see ANC_ABSENCE_BALANCES_V) to validate your overall date handling strategy.</p>
 
 <h2>Stat Card 2: Restricted profiles can restrict People and Assignments, so assignment security is a profile outcome</h2>
-<div class="stat-card" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 12px; padding: 24px; margin: 32px 0; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-  <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 16px;">
-    
-    <div style="color: white; font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;">Did You Know?</div>
-  </div>
-  <div style="color: white; font-size: 20px; font-weight: 700; line-height: 1.4;">
-    Restricted security profiles may restrict access to the following entities: Organizations, People, Assignments, Positions, Vacancies, Payrolls.
-  </div>
-</div>
+
 
 <h2>What drives assignment security in practice (2026): the real decision tree</h2>
 <p>Let’s make this practical. The table that “drives” assignment security is not a single one, it is whichever entity is restricted by the security profile and which secure view logic your reporting layer uses.</p>
@@ -305,12 +297,7 @@
 
 <div style="height: 18px;"></div>
 
-<div style="text-align: center; margin: 40px 0;">
-  
-    <img src="https://outgoing-oyster-428.convex.cloud/api/storage/8444f350-66fe-4990-b68a-4af0fc709d13" alt="Six Entities Gate Oracle HRMS Access — data from Oracle HRMS Implementation Guide" style="max-width: 600px; width: 100%; height: auto; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
-  
-  <p style="font-size: 14px; color: #666; margin-top: 16px; font-style: italic;">Restricted security profiles limit visibility to just six entity types, including both People and Assignments.</p>
-</div>
+
 
 <h2>How to implement the fix: a production-ready checklist for oracle fusion hcm</h2>
 <p>Here’s the checklist we use to make <code>PER_ALL_PEOPLE_F vs PER_ALL_ASSIGNMENTS_F</code> security debugging fast and repeatable for oracle cloud hcm and oracle fusion hcm reporting in 2026.</p>

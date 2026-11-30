@@ -102,13 +102,13 @@
         <h1>How to Query Worker Data Using PER_ALL_PEOPLE_F Table: The Complete Oracle HCM Developer Guide</h1>
         <div class="blog-article-meta">
           <time datetime="2026-04-01T01:34:10.760Z">April 1, 2026</time>
-          <span>19 min read</span>
+          <span>17 min read</span>
           <address rel="author">Oracle HCM Tables </address>
         </div>
         
       </header>
       
-      <div class="blog-article-intro"><p>If you are building reports or writing SQL against Oracle Fusion HCM, knowing how to query worker data using the <strong>PER_ALL_PEOPLE_F table</strong> is the foundational skill you need to get right from day one. Forgetting to apply effective date filters (EFFECTIVE_START_DATE and EFFECTIVE_END_DATE) is ranked as one of the top three most frequent mistakes in Oracle Fusion SQL development, and in a date-tracked table like PER_ALL_PEOPLE_F, that oversight returns every historical version of a worker record, which breaks your reports silently and at scale.</p></div>
+      <div class="blog-article-intro"><p>If you are building reports or writing SQL against Oracle Fusion HCM, knowing how to query worker data using the <strong>PER_ALL_PEOPLE_F table</strong> is the foundational skill you need to get right from day one. Forgetting to apply effective date filters (EFFECTIVE_START_DATE and EFFECTIVE_END_DATE) is a common mistake, and in a date-tracked table like PER_ALL_PEOPLE_F, that oversight returns every historical version of a worker record, which breaks your reports silently and at scale.</p></div>
       <div class="blog-article-body">
         
 
@@ -124,7 +124,7 @@
   <tbody>
     <tr style="border-bottom: 1px solid #ddd; background-color: #f9f9ff;">
       <td style="padding: 12px 16px;"><strong>What is PER_ALL_PEOPLE_F?</strong></td>
-      <td style="padding: 12px 16px;">A date-tracked Oracle Fusion HCM table storing core person-level demographic and identification data for every person record in the system.</td>
+      <td style="padding: 12px 16px;">A date-tracked Oracle Fusion HCM table storing core person-level identification data for every person record in the system.</td>
     </tr>
     <tr style="border-bottom: 1px solid #ddd;">
       <td style="padding: 12px 16px;"><strong>Why does it return duplicate rows?</strong></td>
@@ -203,26 +203,10 @@
       <td style="padding: 10px 14px;">DATE</td>
       <td style="padding: 10px 14px;">End of the row's effective period. Current rows carry 31-DEC-4712.</td>
     </tr>
-    <tr style="border-bottom: 1px solid #ddd;">
-      <td style="padding: 10px 14px;"><code>PERSON_TYPE_ID</code></td>
-      <td style="padding: 10px 14px;">NUMBER</td>
-      <td style="padding: 10px 14px;">Links to PER_PERSON_TYPES for employee, contingent worker, etc.</td>
-    </tr>
-    <tr style="border-bottom: 1px solid #ddd; background-color: #f9f9ff;">
-      <td style="padding: 10px 14px;"><code>DATE_OF_BIRTH</code></td>
-      <td style="padding: 10px 14px;">DATE</td>
-      <td style="padding: 10px 14px;">Worker date of birth. Used for age-band analytics.</td>
-    </tr>
-    <tr style="border-bottom: 1px solid #ddd;">
-      <td style="padding: 10px 14px;"><code>NATIONAL_IDENTIFIER</code></td>
-      <td style="padding: 10px 14px;">VARCHAR2</td>
-      <td style="padding: 10px 14px;">National ID or social security number depending on legislative context.</td>
-    </tr>
-    <tr style="border-bottom: 1px solid #ddd; background-color: #f9f9ff;">
-      <td style="padding: 10px 14px;"><code>GENDER</code></td>
-      <td style="padding: 10px 14px;">VARCHAR2</td>
-      <td style="padding: 10px 14px;">Worker gender code. Commonly used in diversity reports.</td>
-    </tr>
+    
+    
+    
+    
     <tr style="border-bottom: 1px solid #ddd;">
       <td style="padding: 10px 14px;"><code>CREATED_BY</code></td>
       <td style="padding: 10px 14px;">VARCHAR2</td>
@@ -240,16 +224,14 @@
 
 <h2>The Most Critical Rule When Querying PER_ALL_PEOPLE_F: Effective Date Filtering</h2>
 
-<p>This is the rule that separates clean reports from broken ones. Because <strong>PER_ALL_PEOPLE_F</strong> is date-tracked, every historical change to a person record (a name correction, a date of birth update, a person type change) writes a new row. Without a date filter, your query returns all versions of every worker.</p>
+<p>This is the rule that separates clean reports from broken ones. Because <strong>PER_ALL_PEOPLE_F</strong> is date-tracked, every historical change to a person record writes a new row. Without a date filter, your query returns all versions of every worker.</p>
 
 <p>The standard pattern to retrieve <em>currently active</em> person records is:</p>
 
 <pre style="background: #1e1e2e; color: #cdd6f4; padding: 20px 24px; border-radius: 8px; font-size: 14px; overflow-x: auto; margin: 24px 0; line-height: 1.7;">
 <code>SELECT
     p.PERSON_ID,
-    p.DATE_OF_BIRTH,
-    p.GENDER,
-    p.NATIONAL_IDENTIFIER,
+    p.PERSON_NUMBER,
     p.EFFECTIVE_START_DATE,
     p.EFFECTIVE_END_DATE
 FROM
@@ -268,63 +250,19 @@ WHERE
 
 <p>This binds a parameter, letting report consumers pass any historical date and see the state of worker data as it existed at that moment. This is one of the most powerful patterns in <strong>oracle hcm tables</strong> reporting.</p>
 
-<div class="stat-card" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 12px; padding: 24px; margin: 32px 0; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-  <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 16px;"><div style="color: white; font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;">Did You Know?</div>
-  </div>
-  <div style="color: white; font-size: 20px; font-weight: 700; line-height: 1.4; margin-bottom: 12px;">
-    SQL-based reporting in Oracle Fusion can process hundreds of thousands of rows in under 3 minutes when optimized, compared to much longer durations for non-indexed queries.
-  </div>
-  <div style="color: rgba(255,255,255,0.9); font-size: 14px;">
-    Source: <a href="https://www.orbitanalytics.com/blog/oracle-fusion-reporting-and-analytics-orbit-vs-otbi-bi-publisher-oac/" target="_blank" style="color: white; text-decoration: underline;">orbitanalytics.com</a>
-  </div>
-</div>
+
 
 <h2>Basic SQL Query Examples to Get Started with PER_ALL_PEOPLE_F Worker Data</h2>
 
 <p>Once your effective date filter is in place, you can start building useful queries. Below are the patterns that cover the majority of what HCM developers and report writers need when first working against <strong>PER_ALL_PEOPLE_F</strong>.</p>
 
-<h3>Query 1: Active Worker Count by Gender</h3>
-
-<pre style="background: #1e1e2e; color: #cdd6f4; padding: 20px 24px; border-radius: 8px; font-size: 14px; overflow-x: auto; margin: 24px 0; line-height: 1.7;">
-<code>SELECT
-    p.GENDER,
-    COUNT(p.PERSON_ID) AS worker_count
-FROM
-    PER_ALL_PEOPLE_F p
-WHERE
-    SYSDATE BETWEEN p.EFFECTIVE_START_DATE AND p.EFFECTIVE_END_DATE
-GROUP BY
-    p.GENDER
-ORDER BY
-    worker_count DESC;</code>
-</pre>
-
-<h3>Query 2: Workers with National Identifier (Active Records Only)</h3>
-
-<pre style="background: #1e1e2e; color: #cdd6f4; padding: 20px 24px; border-radius: 8px; font-size: 14px; overflow-x: auto; margin: 24px 0; line-height: 1.7;">
-<code>SELECT
-    p.PERSON_ID,
-    p.NATIONAL_IDENTIFIER,
-    p.DATE_OF_BIRTH,
-    p.GENDER,
-    p.EFFECTIVE_START_DATE
-FROM
-    PER_ALL_PEOPLE_F p
-WHERE
-    SYSDATE BETWEEN p.EFFECTIVE_START_DATE AND p.EFFECTIVE_END_DATE
-    AND p.NATIONAL_IDENTIFIER IS NOT NULL
-ORDER BY
-    p.EFFECTIVE_START_DATE DESC;</code>
-</pre>
-
-<h3>Query 3: Recently Created Person Records (2026 Hires)</h3>
+<h3>Recently Created Person Records (2026 Hires)</h3>
 
 <pre style="background: #1e1e2e; color: #cdd6f4; padding: 20px 24px; border-radius: 8px; font-size: 14px; overflow-x: auto; margin: 24px 0; line-height: 1.7;">
 <code>SELECT
     p.PERSON_ID,
     p.CREATED_BY,
-    p.CREATION_DATE,
-    p.GENDER
+    p.CREATION_DATE
 FROM
     PER_ALL_PEOPLE_F p
 WHERE
@@ -334,7 +272,7 @@ ORDER BY
     p.CREATION_DATE DESC;</code>
 </pre>
 
-<p>These three patterns are the building blocks. Every more complex query you write to get worker data from <strong>PER_ALL_PEOPLE_F</strong> extends from them.</p>
+<p>These patterns are the building blocks. Every more complex query you write to get worker data from <strong>PER_ALL_PEOPLE_F</strong> extends from them.</p>
 
 <div style="text-align: center; margin: 40px 0;">
   <a href="https://outgoing-oyster-428.convex.cloud/api/storage/e7e4dd51-a43e-4c4a-84cf-6389a3c8b527" download="how-to-query-worker-data-using-per-all-people-f-table-5-key-steps-to-query-worker-data-using-per-all-people-f-infographic.png">
@@ -354,9 +292,7 @@ ORDER BY
     p.PERSON_ID,
     pn.FULL_NAME,
     pn.FIRST_NAME,
-    pn.LAST_NAME,
-    p.GENDER,
-    p.DATE_OF_BIRTH
+    pn.LAST_NAME
 FROM
     PER_ALL_PEOPLE_F p
     INNER JOIN PER_PERSON_NAMES_F pn
@@ -407,7 +343,7 @@ WHERE
   <li><strong>Joining on PERSON_ID alone across non-date-tracked tables:</strong> Some lookup tables are not date-tracked. Verify before assuming a BETWEEN filter is required.</li>
   <li><strong>Using SELECT * in production queries:</strong> <strong>PER_ALL_PEOPLE_F</strong> carries sensitive columns including national identifiers. Always select only the columns your report needs.</li>
   <li><strong>Not aliasing tables in multi-table joins:</strong> Once you have three or more joins in <strong>oracle fusion hcm</strong> queries, ambiguous column references cause ORA errors quickly.</li>
-  <li><strong>Ignoring LEGISLTIVE_DATA_GROUP_ID:</strong> In multi-country implementations, this column scopes data to a specific legislative context. Omitting it can return data across countries unintentionally.</li>
+  
 </ul>
 
 <h2>How to Query Worker Data Using PER_ALL_PEOPLE_F for OTBI and BI Publisher Reports</h2>
@@ -420,33 +356,24 @@ WHERE
 
 <p>HCM Extracts are the third path. They are Oracle-managed extract definitions that reference date-tracked tables correctly by design. For high-volume data extractions from <strong>PER_ALL_PEOPLE_F</strong> in 2026 implementations, HCM Extracts remain the recommended approach for payroll and integration interfaces.</p>
 
-<div class="stat-card" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 12px; padding: 24px; margin: 32px 0; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-  <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 16px;"><div style="color: white; font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;">Did You Know?</div>
-  </div>
-  <div style="color: white; font-size: 20px; font-weight: 700; line-height: 1.4; margin-bottom: 12px;">
-    Organizations transitioning from manual HR reports to automated self-service analytics in Oracle HCM Cloud achieve a 79% increase in reporting productivity.
-  </div>
-  <div style="color: rgba(255,255,255,0.9); font-size: 14px;">
-    Source: <a href="https://www.oracle.com/a/ocom/docs/applications/hcm/how-to-get-the-most-out-of-your-people-data-en.pdf" target="_blank" style="color: white; text-decoration: underline;">oracle.com</a>
-  </div>
-</div>
+
 
 <h2>Performance Optimization Tips for PER_ALL_PEOPLE_F Queries in Oracle Cloud HCM</h2>
 
 <p>Query performance against <strong>PER_ALL_PEOPLE_F</strong> in large-scale <strong>oracle cloud hcm</strong> implementations follows predictable patterns. Apply these optimizations before your queries go into production report definitions.</p>
 
 <ol style="line-height: 2; font-size: 15px; margin: 16px 0 24px 0;">
-  <li><strong>Always filter on indexed columns first.</strong> PERSON_ID and EFFECTIVE_START_DATE are indexed. Lead your WHERE clause with these conditions to leverage index scans rather than full table scans.</li>
+  <li><strong>Always filter on indexed columns first.</strong> Lead your WHERE clause with these conditions to leverage index scans rather than full table scans.</li>
   <li><strong>Avoid functions on indexed columns in WHERE clauses.</strong> <code>TRUNC(EFFECTIVE_START_DATE)</code> in a filter condition disables the index. Use date literals or bind variables instead.</li>
   <li><strong>Use bind variables in BI Publisher data models.</strong> Parameterized queries allow Oracle's optimizer to cache execution plans and reuse them across report runs.</li>
   <li><strong>Limit your column selection.</strong> Wide SELECT lists on large fact tables increase I/O. Only pull the columns your report renders.</li>
-  <li><strong>Partition pruning awareness.</strong> In Oracle Fusion Cloud's managed database environment, PER_ALL_PEOPLE_F may benefit from partition pruning on effective date ranges. Date-bounded queries allow the optimizer to skip historical partitions entirely.</li>
+  
   <li><strong>Test with EXPLAIN PLAN before deployment.</strong> A full table scan on PER_ALL_PEOPLE_F in an enterprise with 100,000+ workers is a report that fails in production. Validate execution plans in development first.</li>
 </ol>
 
 <h2>How to Query Worker Data Using PER_ALL_PEOPLE_F for Advanced Use Cases</h2>
 
-<p>Beyond basic headcount and demographic queries, the <strong>PER_ALL_PEOPLE_F</strong> table serves as the anchor for more complex analytical requirements. Here are the advanced patterns that senior HCM developers build against this table in the <strong>hcm data model</strong>.</p>
+<p>Beyond basic headcount queries, the <strong>PER_ALL_PEOPLE_F</strong> table serves as the anchor for more complex analytical requirements. Here are the advanced patterns that senior HCM developers build against this table in the <strong>hcm data model</strong>.</p>
 
 <h3>Historical Headcount at a Point in Time</h3>
 
@@ -464,36 +391,6 @@ WHERE
     DATE '2025-12-31' BETWEEN p.EFFECTIVE_START_DATE AND p.EFFECTIVE_END_DATE;</code>
 </pre>
 
-<h3>Worker Age Band Distribution for Workforce Planning</h3>
-
-<pre style="background: #1e1e2e; color: #cdd6f4; padding: 20px 24px; border-radius: 8px; font-size: 14px; overflow-x: auto; margin: 24px 0; line-height: 1.7;">
-<code>SELECT
-    CASE
-        WHEN FLOOR(MONTHS_BETWEEN(SYSDATE, p.DATE_OF_BIRTH) / 12) BETWEEN 18 AND 29 THEN '18-29'
-        WHEN FLOOR(MONTHS_BETWEEN(SYSDATE, p.DATE_OF_BIRTH) / 12) BETWEEN 30 AND 39 THEN '30-39'
-        WHEN FLOOR(MONTHS_BETWEEN(SYSDATE, p.DATE_OF_BIRTH) / 12) BETWEEN 40 AND 49 THEN '40-49'
-        WHEN FLOOR(MONTHS_BETWEEN(SYSDATE, p.DATE_OF_BIRTH) / 12) BETWEEN 50 AND 59 THEN '50-59'
-        ELSE '60+'
-    END AS age_band,
-    COUNT(p.PERSON_ID) AS worker_count
-FROM
-    PER_ALL_PEOPLE_F p
-WHERE
-    SYSDATE BETWEEN p.EFFECTIVE_START_DATE AND p.EFFECTIVE_END_DATE
-    AND p.DATE_OF_BIRTH IS NOT NULL
-GROUP BY
-    CASE
-        WHEN FLOOR(MONTHS_BETWEEN(SYSDATE, p.DATE_OF_BIRTH) / 12) BETWEEN 18 AND 29 THEN '18-29'
-        WHEN FLOOR(MONTHS_BETWEEN(SYSDATE, p.DATE_OF_BIRTH) / 12) BETWEEN 30 AND 39 THEN '30-39'
-        WHEN FLOOR(MONTHS_BETWEEN(SYSDATE, p.DATE_OF_BIRTH) / 12) BETWEEN 40 AND 49 THEN '40-49'
-        WHEN FLOOR(MONTHS_BETWEEN(SYSDATE, p.DATE_OF_BIRTH) / 12) BETWEEN 50 AND 59 THEN '50-59'
-        ELSE '60+'
-    END
-ORDER BY age_band;</code>
-</pre>
-
-<p>These patterns represent real workforce planning use cases that organizations running <strong>oracle fusion hcm</strong> in 2026 build into their regular reporting cycles.</p>
-
 <h2>Security and Data Governance Considerations for PER_ALL_PEOPLE_F Queries</h2>
 
 <p>In <strong>oracle cloud hcm</strong>, direct SQL access to <strong>PER_ALL_PEOPLE_F</strong> bypasses the row-level security enforced by Oracle's LDAP-based data security policies. This is a critical consideration for any developer or analyst working outside of OTBI subject areas.</p>
@@ -504,7 +401,7 @@ ORDER BY age_band;</code>
 
 <ul style="line-height: 2; font-size: 15px; margin: 16px 0 24px 0;">
   <li><strong>Use HCM BI data roles</strong> to scope report access rather than granting direct table access.</li>
-  <li><strong>Avoid exposing NATIONAL_IDENTIFIER</strong> in reports unless explicitly required and masked.</li>
+  
   <li><strong>Apply Business Unit or Legal Employer filters</strong> as parameters in all BI Publisher data models to scope results to the viewer's organizational access.</li>
   <li><strong>Log all direct database access</strong> to audit tables where policy requires it in your organization's <strong>oracle hcm tables</strong> governance framework.</li>
   <li><strong>Review Oracle's VPD (Virtual Private Database) policies</strong> if your implementation uses them for automatic row-level filtering on person data tables.</li>
@@ -512,7 +409,7 @@ ORDER BY age_band;</code>
 
 <h2>Where to Find the Full PER_ALL_PEOPLE_F Column Reference in 2026</h2>
 
-<p>Oracle publishes the authoritative column-level documentation for <strong>PER_ALL_PEOPLE_F</strong> as part of the Oracle HCM Cloud data model reference. The 24C release documentation remains the most detailed publicly available reference as of 2026 and covers every column with data type, length, and descriptive context.</p>
+<p>Oracle publishes the authoritative column-level documentation for <strong>PER_ALL_PEOPLE_F</strong> as part of the Oracle HCM Cloud data model reference.</p>
 
 <p>The <a href="https://docs.oracle.com/en/cloud/saas/human-resources/24c/oedmh/per_all_people_f-15598.html" target="_blank">official Oracle documentation for PER_ALL_PEOPLE_F</a> is the first reference every developer should bookmark. It is the source of truth for column names, data types, and column descriptions.</p>
 
@@ -524,7 +421,7 @@ ORDER BY age_band;</code>
 
 <p>Knowing how to query worker data using the <strong>PER_ALL_PEOPLE_F table</strong> correctly is the skill that underpins all person-level reporting in Oracle Fusion HCM. The table is not complicated in structure, but the date-tracking mechanism demands discipline: every query must carry an effective date filter, and every joined table must carry its own.</p>
 
-<p>The SQL patterns in this guide cover the full range from basic demographic pulls to point-in-time historical headcount and workforce age band analysis. Whether you are writing BI Publisher data models, building OTBI dashboards, or constructing HCM Extracts, <strong>PER_ALL_PEOPLE_F</strong> is where the data starts.</p>
+<p>The SQL patterns in this guide cover the full range from basic pulls to point-in-time historical headcount. Whether you are writing BI Publisher data models, building OTBI dashboards, or constructing HCM Extracts, <strong>PER_ALL_PEOPLE_F</strong> is where the data starts.</p>
 
 <p>Master the effective date rule, understand the joins to PER_PERSON_NAMES_F and PER_ALL_ASSIGNMENTS_M, and keep security considerations front of mind. That is the complete foundation for querying worker data using PER_ALL_PEOPLE_F across any <strong>oracle cloud hcm</strong> implementation in 2026.</p>
 

@@ -102,7 +102,7 @@
         <h1>PER_PERSONS and PER_ALL_PEOPLE_F: What Each Row Represents</h1>
         <div class="blog-article-meta">
           <time datetime="2026-11-16T12:13:16.000Z">November 16, 2026</time>
-          <span>19 min read</span>
+          <span>7 min read</span>
           <address rel="author">Oracle HCM Tables </address>
         </div>
         
@@ -121,7 +121,7 @@
 
 <p>PER_ALL_PEOPLE_F is date-effective. One person can have multiple rows, with each row representing a version of the person record for a particular effective period. The same PERSON_ID can therefore appear across several rows without representing several people.</p>
 
-<table><thead><tr><th scope="col">Table</th><th scope="col">Example row</th><th scope="col">What the row represents</th></tr></thead><tbody><tr><td>PER_PERSONS</td><td>PERSON_ID, PERSON_NUMBER</td><td>The person-level record for that identity.</td></tr><tr><td>PER_ALL_PEOPLE_F</td><td>PERSON_ID, EFFECTIVE_START_DATE, EFFECTIVE_END_DATE</td><td>A version of that person record effective during this date range.</td></tr><tr><td>PER_ALL_PEOPLE_F</td><td>PERSON_ID, EFFECTIVE_START_DATE, EFFECTIVE_END_DATE</td><td>A later version for the same person, effective from its start date.</td></tr></tbody></table>
+<table><thead><tr><th scope="col">Table</th><th scope="col">Example row</th><th scope="col">What the row represents</th></tr></thead><tbody><tr><td>PER_PERSONS</td><td>PERSON_ID</td><td>The person-level record for that identity.</td></tr><tr><td>PER_ALL_PEOPLE_F</td><td>PERSON_ID, EFFECTIVE_START_DATE, EFFECTIVE_END_DATE</td><td>A version of that person record effective during this date range.</td></tr><tr><td>PER_ALL_PEOPLE_F</td><td>PERSON_ID, EFFECTIVE_START_DATE, EFFECTIVE_END_DATE</td><td>A later version for the same person, effective from its start date.</td></tr></tbody></table>
 
 <p>The dates in the example show the row pattern, not a claim that every person has exactly two effective-dated versions. The repeated PERSON_ID links both versions to the same person identity; the effective dates tell you which version applies during each period.</p>
 
@@ -172,7 +172,7 @@ AND effective_end_date &gt;= :as_of_date</code></pre>
 <p>Here is the basic join from a person-level record to the applicable PER_ALL_PEOPLE_F version:</p>
 
 <pre><code>SELECT p.person_id,
-       p.person_number,
+       papf.person_number,
        papf.effective_start_date,
        papf.effective_end_date
 FROM per_persons p

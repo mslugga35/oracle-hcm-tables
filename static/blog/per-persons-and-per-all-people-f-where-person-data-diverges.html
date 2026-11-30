@@ -102,7 +102,7 @@
         <h1>PER_PERSONS and PER_ALL_PEOPLE_F: Where Person Data Diverges</h1>
         <div class="blog-article-meta">
           <time datetime="2026-11-09T12:12:42.000Z">November 9, 2026</time>
-          <span>19 min read</span>
+          <span>7 min read</span>
           <address rel="author">Oracle HCM Tables </address>
         </div>
         
@@ -133,9 +133,9 @@
 
 <p>For a point-in-time person report, retrieve the effective-dated attribute and its <code>EFFECTIVE_START_DATE</code> and <code>EFFECTIVE_END_DATE</code> from <code>PER_ALL_PEOPLE_F</code>. Those dates show which interval the selected row represents.</p>
 
-<p>For a non-date-tracked identity attribute, use <code>PER_PERSONS</code>. For <code>PERSON_NUMBER</code> or <code>BUSINESS_GROUP_ID</code>, compare the exposed column definitions and choose the source whose semantics fit the report; similarly named columns can have different meanings.</p>
+<p>For a non-date-tracked identity attribute, use <code>PER_PERSONS</code>. For <code>BUSINESS_GROUP_ID</code>, compare the exposed column definitions and choose the source whose semantics fit the report; similarly named columns can have different meanings.</p>
 
-<table><thead><tr><th scope="col">Requested field or data</th><th scope="col">Source decision</th><th scope="col">What to verify</th></tr></thead><tbody><tr><td><code>PERSON_ID</code></td><td>Use it to relate person-level records.</td><td>Confirm the join preserves the intended row grain.</td></tr><tr><td><code>PERSON_NUMBER</code></td><td>Choose the exposed definition that fits its business use.</td><td>Check its meaning and scope; do not use it as the person join key.</td></tr><tr><td><code>BUSINESS_GROUP_ID</code></td><td>Choose the source whose definition matches the report.</td><td>Compare the exposed column definitions; they can describe different behavior.</td></tr><tr><td>Person attributes as of a date</td><td><code>PER_ALL_PEOPLE_F</code></td><td>Use its effective dates to identify the row for the requested interval.</td></tr><tr><td>Non-date-tracked identity attributes</td><td><code>PER_PERSONS</code></td><td>Confirm the requested attribute is defined there and does not require historical values.</td></tr></tbody></table>
+<table><thead><tr><th scope="col">Requested field or data</th><th scope="col">Source decision</th><th scope="col">What to verify</th></tr></thead><tbody><tr><td><code>PERSON_ID</code></td><td>Use it to relate person-level records.</td><td>Confirm the join preserves the intended row grain.</td></tr><tr><td><code>PERSON_NUMBER</code></td><td>Take it from PER_ALL_PEOPLE_F; PER_PERSONS has no PERSON_NUMBER column.</td><td>Check its meaning and scope; do not use it as the person join key.</td></tr><tr><td><code>BUSINESS_GROUP_ID</code></td><td>Choose the source whose definition matches the report.</td><td>Compare the exposed column definitions; they can describe different behavior.</td></tr><tr><td>Person attributes as of a date</td><td><code>PER_ALL_PEOPLE_F</code></td><td>Use its effective dates to identify the row for the requested interval.</td></tr><tr><td>Non-date-tracked identity attributes</td><td><code>PER_PERSONS</code></td><td>Confirm the requested attribute is defined there and does not require historical values.</td></tr></tbody></table>
 
 <p>If you cannot identify the right source from the attribute name, inspect the table and column definitions before building the report. The HCM data model separates person, name, assignment, and person-type data, so a familiar-sounding field can still belong to a different grain or history pattern.</p>
 

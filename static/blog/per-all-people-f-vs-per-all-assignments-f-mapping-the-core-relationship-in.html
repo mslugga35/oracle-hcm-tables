@@ -102,7 +102,7 @@
         <h1>PER_ALL_PEOPLE_F vs PER_ALL_ASSIGNMENTS_F: Mapping the Core Relationship in Oracle HCM Tables for Oracle Fusion Cloud HCM (2026)</h1>
         <div class="blog-article-meta">
           <time datetime="2026-08-31T11:11:14.000Z">August 31, 2026</time>
-          <span>19 min read</span>
+          <span>10 min read</span>
           <address rel="author">Oracle HCM Tables </address>
         </div>
         
@@ -133,11 +133,11 @@
   <tr>
     <td style="padding:8px; border:1px solid #ddd;"><strong>Filtering rule</strong></td>
     <td style="padding:8px; border:1px solid #ddd;">Use <code>EFFECTIVE_LATEST_CHANGE</code> on <a href="https://hcm-tables.com/table/PER_ALL_ASSIGNMENTS_M" target="_blank"><strong>PER_ALL_ASSIGNMENTS_M</strong></a>-based patterns</td>
-    <td style="padding:8px; border:1px solid #ddd;">This is the #1 cause of “off by 200%” errors when omitted</td>
+    <td style="padding:8px; border:1px solid #ddd;">This is a common cause of “off by 200%” errors when omitted</td>
   </tr>
   <tr>
     <td style="padding:8px; border:1px solid #ddd;"><strong>Related data</strong></td>
-    <td style="padding:8px; border:1px solid #ddd;">Org and relationship logic via <a href="https://hcm-tables.com/table/PER_WORK_RELATIONSHIPS" target="_blank"><strong>PER_WORK_RELATIONSHIPS</strong></a></td>
+    <td style="padding:8px; border:1px solid #ddd;">Org and relationship logic via <strong>PER_WORK_RELATIONSHIPS</strong></td>
     <td style="padding:8px; border:1px solid #ddd;">When “manager/direct report” style joins are required</td>
   </tr>
   <tr>
@@ -173,7 +173,7 @@
 <p>In practice, the mapping for <strong>PER_ALL_PEOPLE_F vs PER_ALL_ASSIGNMENTS_F: Mapping the Core Relationship</strong> always follows the same order:</p>
 
 <ol>
-  <li>Use <a href="https://hcm-tables.com/table/PER_ALL_PEOPLE_F" target="_blank"><strong>PER_ALL_PEOPLE_F</strong></a> for stable identity attributes (names, person number, global identifiers).</li>
+  <li>Use <a href="https://hcm-tables.com/table/PER_ALL_PEOPLE_F" target="_blank"><strong>PER_ALL_PEOPLE_F</strong></a> for stable identity attributes (person number, global identifiers).</li>
   <li>Use <a href="https://hcm-tables.com/table/PER_ALL_ASSIGNMENTS_F" target="_blank"><strong>PER_ALL_ASSIGNMENTS_F</strong></a> for assignment status, effective dates, and the “current” slice you intend to report.</li>
   <li>Join downstream dimensions (location, addresses, relationships) after the assignment slice is correct.</li>
 </ol>
@@ -197,7 +197,7 @@
 
 <p>At a minimum, apply the assignment current-row concept. In many environments, that is implemented via the assignment history pattern with <code>EFFECTIVE_LATEST_CHANGE</code> and related effective date constraints.</p>
 
-<p>Add <code>WHERE EFFECTIVE_LATEST_CHANGE = 'Y'</code> to every query against <a href="https://hcm-tables.com/table/PER_ALL_ASSIGNMENTS_M" target="_blank"><strong>PER_ALL_ASSIGNMENTS_M</strong></a>. That single column eliminates 95% of duplicate row problems.</p>
+<p>Add <code>WHERE EFFECTIVE_LATEST_CHANGE = 'Y'</code> to every query against <a href="https://hcm-tables.com/table/PER_ALL_ASSIGNMENTS_M" target="_blank"><strong>PER_ALL_ASSIGNMENTS_M</strong></a>. That single column prevents a common source of duplicate rows.</p>
 
 <p>In the same spirit, when you’re querying <code>PER_ALL_ASSIGNMENTS_F</code> directly for <strong>oracle cloud hcm</strong> reporting, you still need an equivalent “current slice” constraint so the join does not multiply rows across effective history.</p>
 
@@ -205,7 +205,6 @@
 <pre style="background:#f7f7f7; padding:12px; border-radius:8px; overflow:auto;">
 SELECT
   p.person_number,
-  p.full_name,
   a.assignment_id,
   a.assignment_status_type,
   a.effective_start_date,
@@ -219,13 +218,13 @@ WHERE 1=1
 ;
 </pre>
 
-<p>Even if you get the join key right, missing the assignment “current state” filter is the #1 cause of inflated headcount numbers in Oracle HCM reporting.</p>
+<p>Even if you get the join key right, missing the assignment “current state” filter is a common cause of inflated headcount numbers in Oracle HCM reporting.</p>
 
 
 
 <h2>Deciding where the time-axis lives: “current state” in oracle fusion hcm, OTBI reporting, and BI Publisher</h2>
 
-<p>The problem is that most queries only want current state, and forgetting to filter for it is the #1 cause of inflated headcount numbers in Oracle HCM reporting.</p>
+<p>The problem is that most queries only want current state, and forgetting to filter for it is a common cause of inflated headcount numbers in Oracle HCM reporting.</p>
 
 <p>This is where we separate two worlds: OTBI reporting versus physical SQL used by reporting layers like BI Publisher.</p>
 
@@ -238,7 +237,7 @@ WHERE 1=1
 
 <p>If you’re building <strong>BI Publisher</strong> extracts (physical SQL), the risk is more direct. You must ensure your person rows and assignment rows are both filtered to the same reporting date slice in 2026.</p>
 
-<p>Most compliance reporting requires physical SQL because OTBI subject areas don't expose the raw legislative data needed for EEO-1 and ACA calculations.</p>
+<p>Compliance reporting often needs physical SQL, because OTBI subject areas may not expose all of the raw legislative data that EEO-1 and ACA calculations use.</p>
 
 <p>So our guidance for 2026 is simple: define the reporting date once, apply it consistently across person and assignment tables, then aggregate at the correct grain.</p>
 
@@ -249,13 +248,13 @@ WHERE 1=1
 <p>Once your <strong>PER_ALL_PEOPLE_F vs PER_ALL_ASSIGNMENTS_F: Mapping the Core Relationship</strong> is correct, extensions become safe. You stop debugging row inflation and start adding real dimensions.</p>
 
 <h3>Work relationships via PER_WORK_RELATIONSHIPS</h3>
-<p>If you need manager relationships or work relationship context, use <a href="https://hcm-tables.com/table/PER_WORK_RELATIONSHIPS" target="_blank"><strong>PER_WORK_RELATIONSHIPS</strong></a> after you anchor to the assignment grain.</p>
+<p>If you need manager relationships or work relationship context, use <strong>PER_WORK_RELATIONSHIPS</strong> after you anchor to the assignment grain.</p>
 
 <h3>Addresses via PER_ADDRESSES_F</h3>
 <p>For mailing address or address usage, query <a href="https://hcm-tables.com/table/PER_ADDRESSES_F" target="_blank"><strong>PER_ADDRESSES_F</strong></a> but only after your assignment current-state slice is correct. Otherwise, address history can also multiply rows.</p>
 
-<h3>Payroll action context via PAY_PAYROLL_ACTIONS and PAY_RUN_RESULTS_F</h3>
-<p>For payroll-based reporting where you need run context, <a href="https://hcm-tables.com/table/PAY_PAYROLL_ACTIONS" target="_blank"><strong>PAY_PAYROLL_ACTIONS</strong></a> and <a href="https://hcm-tables.com/table/PAY_RUN_RESULTS_F" target="_blank"><strong>PAY_RUN_RESULTS_F</strong></a> are typically part of the chain. The mapping still starts with the person and assignment slice, otherwise you end up matching payroll rows to the wrong effective assignment context.</p>
+<h3>Payroll action context via PAY_PAYROLL_ACTIONS and PAY_RUN_RESULTS</h3>
+<p>For payroll-based reporting where you need run context, <a href="https://hcm-tables.com/table/PAY_PAYROLL_ACTIONS" target="_blank"><strong>PAY_PAYROLL_ACTIONS</strong></a> and <strong>PAY_RUN_RESULTS</strong> are typically part of the chain. The mapping still starts with the person and assignment slice, otherwise you end up matching payroll rows to the wrong effective assignment context.</p>
 
 <p>That’s why this is not just about tables. It’s about your <strong>hcm data model</strong> decisions, the grain you choose, and how your effective-date constraints line up in 2026.</p>
 
@@ -311,7 +310,6 @@ WHERE 1=1
 <ul>
   <li><a href="https://hcm-tables.com/table/PER_ALL_PEOPLE_F" target="_blank"><strong>PER_ALL_PEOPLE_F</strong> table page</a></li>
   <li><a href="https://hcm-tables.com/table/PER_ALL_ASSIGNMENTS_F" target="_blank"><strong>PER_ALL_ASSIGNMENTS_F</strong> table page</a></li>
-  <li><a href="https://hcm-tables.com/table/PER_WORK_RELATIONSHIPS" target="_blank"><strong>PER_WORK_RELATIONSHIPS</strong> table page</a></li>
   <li><a href="https://hcm-tables.com/table/PER_ADDRESSES_F" target="_blank"><strong>PER_ADDRESSES_F</strong> table page</a></li>
   <li><a href="https://hcm-tables.com/table/HR_LOCATIONS_ALL" target="_blank"><strong>HR_LOCATIONS_ALL</strong> table page</a></li>
 </ul>
