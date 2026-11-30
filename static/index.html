@@ -1926,7 +1926,7 @@
     async function loadColumns() {
       if (columnsLoaded) return;
       try {
-        const res = await fetch('data/columns.json');
+        const res = await fetch('/data/columns.json');
         if (!res.ok) throw new Error('HTTP ' + res.status);
         columnsData = await res.json();
         columnsLoaded = true;
@@ -1940,8 +1940,8 @@
     async function init() {
       try {
         const [statsRes, tablesRes] = await Promise.all([
-          fetch('data/stats.json'),
-          fetch('data/tables-search.json')
+          fetch('/data/stats.json'),
+          fetch('/data/tables-search.json')
         ]);
 
         if (!statsRes.ok) throw new Error('stats.json HTTP ' + statsRes.status);
@@ -2168,7 +2168,7 @@
       detail.scrollIntoView({ behavior: 'smooth', block: 'start' });
       
       try {
-        const res = await fetch(`data/tables/${encodeURIComponent(name)}.json`);
+        const res = await fetch(`/data/tables/${encodeURIComponent(name)}.json`);
         if (!res.ok) throw new Error('Not found');
         const table = await res.json();
         
@@ -2546,6 +2546,6 @@
 
   <!-- WebMCP: exposes site lookups as tools to an agent in the visitor's browser.
        No-ops silently in browsers without document.modelContext. -->
-  <script src="webmcp.js"></script>
+  <script src="/webmcp.js"></script>
 </body>
 </html>
