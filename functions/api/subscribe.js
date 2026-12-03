@@ -1,18 +1,24 @@
 /**
  * CF Pages Function: /api/subscribe
- * POST: validate an email lead and forward it to a Discord-style webhook.
+ * POST: validate an email lead and SAVE it to Supabase (table public.hcm_leads).
+ * A new row is what triggers the owner notification (Hetzner poller, see supabase/README.md).
+ * An optional Discord webhook copy is sent best-effort and never decides success.
  *
- * Env vars (set in CF Pages project settings):
- *   LEADS_WEBHOOK_URL - webhook that receives new leads (never returned to the client)
+ * Env vars (set in CF Pages project settings; names only, never commit values):
+ *   SUPABASE_URL        - project URL, e.g. https://<ref>.supabase.co
+ *   SUPABASE_ANON_KEY   - the public (anon) key. It can only INSERT three columns into hcm_leads.
+ *   LEADS_WEBHOOK_URL   - OPTIONAL Discord-style webhook; best-effort copy, never returned to the client
  *
  * Mirrors api/subscribe.js (Vercel). hcm-tables.com is served by Cloudflare Pages,
  * which does not run the Vercel /api/*.js functions, so this file is what production uses.
+ *
+ * Returns { ok: true } ONLY after Supabase confirmed the insert (HTTP 201).
  */
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SOURCE_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/; // must match the hcm_leads_source_chk constraint
 const MAX_BODY_CHARS = 2048;
 const MAX_EMAIL = 254;
-const MAX_FIELD = 64;
 const ALLOWED_TYPES = ['lead', 'purchase'];
 
 const CORS = {
@@ -28,20 +34,55 @@ function json(body, status = 200, extra = {}) {
   });
 }
 
-// Strip control characters and cap length for values forwarded to the webhook.
+// Strip control characters and cap length for the Discord copy.
 function clean(value, fallback) {
   if (typeof value !== 'string') return fallback;
-  const v = value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, MAX_FIELD);
+  const v = value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 64);
   return v || fallback;
+}
+
+// Source must be a short slug; anything else is stored as 'unknown' (never rejected, never free text).
+function slug(value) {
+  const v = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return SOURCE_RE.test(v) ? v : 'unknown';
+}
+
+async function copyToWebhook(webhookUrl, email, source, type) {
+  const payload = {
+    content: null,
+    // Empty allowed_mentions so user-supplied text can never ping anyone.
+    allowed_mentions: { parse: [] },
+    embeds: [{
+      title: type === 'purchase' ? 'Purchase Interest' : 'New Lead',
+      color: type === 'purchase' ? 0xe05a2b : 0x60a5fa,
+      fields: [
+        { name: 'Email', value: email, inline: true },
+        { name: 'Source', value: clean(source, 'unknown'), inline: true },
+        { name: 'Type', value: type, inline: true },
+      ],
+      timestamp: new Date().toISOString(),
+    }],
+  };
+  try {
+    const res = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) console.error('[subscribe] webhook copy responded ' + res.status);
+  } catch (_) {
+    console.error('[subscribe] webhook copy failed');
+  }
 }
 
 export async function onRequestPost(context) {
   const { request, env } = context;
 
-  const webhookUrl = env && env.LEADS_WEBHOOK_URL;
-  if (!webhookUrl) {
+  const supaUrl = env && env.SUPABASE_URL;
+  const supaKey = env && env.SUPABASE_ANON_KEY;
+  if (!supaUrl || !supaKey) {
     // Fail loudly: a lead form that accepts input and drops it is worse than an error.
-    console.error('[subscribe] LEADS_WEBHOOK_URL is not set');
+    console.error('[subscribe] SUPABASE_URL / SUPABASE_ANON_KEY is not set');
     return json({ error: 'Signup is temporarily unavailable.' }, 503);
   }
 
@@ -63,42 +104,43 @@ export async function onRequestPost(context) {
     return json({ error: 'Invalid JSON' }, 400);
   }
 
+  // Honeypot: the page adds a hidden field no human fills in. A bot that fills it gets a fake
+  // success and nothing is saved, so it learns nothing about what was rejected.
+  if (typeof body.hp === 'string' && body.hp !== '') return json({ ok: true });
+
   const email = typeof body.email === 'string' ? body.email.trim() : '';
   if (!email || !EMAIL_RE.test(email)) return json({ error: 'Valid email required' }, 400);
   if (email.length > MAX_EMAIL) return json({ error: 'Email too long' }, 400);
+  if (/[\u0000-\u001f\u007f]/.test(email)) return json({ error: 'Valid email required' }, 400);
 
-  const source = clean(body.source, 'unknown');
+  const source = slug(body.source);
   const type = ALLOWED_TYPES.includes(body.type) ? body.type : 'lead';
 
-  const payload = {
-    content: null,
-    // Empty allowed_mentions so user-supplied text can never ping anyone.
-    allowed_mentions: { parse: [] },
-    embeds: [{
-      title: type === 'purchase' ? 'Purchase Interest' : 'New Lead',
-      color: type === 'purchase' ? 0xe05a2b : 0x60a5fa,
-      fields: [
-        { name: 'Email', value: email, inline: true },
-        { name: 'Source', value: source, inline: true },
-        { name: 'Type', value: type, inline: true },
-      ],
-      timestamp: new Date().toISOString(),
-    }],
-  };
-
+  let saved = false;
   try {
-    const res = await fetch(webhookUrl, {
+    const res = await fetch(String(supaUrl).replace(/\/+$/, '') + '/rest/v1/hcm_leads', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: supaKey,
+        Authorization: 'Bearer ' + supaKey,
+        Prefer: 'return=minimal', // anon has no SELECT: never ask for the row back
+      },
+      body: JSON.stringify({ email, source, type }),
     });
-    if (!res.ok) {
-      console.error('[subscribe] webhook responded ' + res.status);
-      return json({ error: 'Could not save your signup. Please try again.' }, 502);
-    }
+    saved = res.status === 201;
+    if (!saved) console.error('[subscribe] lead insert responded ' + res.status);
   } catch (_) {
-    console.error('[subscribe] webhook request failed');
-    return json({ error: 'Could not save your signup. Please try again.' }, 502);
+    console.error('[subscribe] lead insert request failed');
+  }
+  if (!saved) return json({ error: 'Could not save your signup. Please try again.' }, 502);
+
+  // Lead is safely stored. The webhook copy is a bonus and must not delay or fail the response.
+  const hook = env.LEADS_WEBHOOK_URL;
+  if (hook) {
+    const p = copyToWebhook(hook, email, source, type);
+    if (typeof context.waitUntil === 'function') context.waitUntil(p);
+    else await p;
   }
 
   return json({ ok: true });
