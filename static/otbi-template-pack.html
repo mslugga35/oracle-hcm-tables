@@ -526,28 +526,47 @@
           style="background:var(--accent);color:#fff;font-weight:700;font-size:.95rem;padding:.85rem;border-radius:var(--r-sm);border:none;cursor:pointer;transition:opacity .15s;font-family:var(--sans);">
           Send Me the Cheatsheet &rarr;
         </button>
+        <input type="text" name="hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;">
+        <div id="cheatsheet-error" role="alert" style="display:none;font-size:.85rem;color:#f87171;text-align:center;"></div>
         <div style="font-size:.78rem;color:var(--faint);text-align:center;">No spam. Unsubscribe any time.</div>
       </form>
       <div id="cheatsheet-success" style="display:none;text-align:center;padding:1rem 0;">
         <div style="font-size:2rem;margin-bottom:.75rem;">✓</div>
-        <p style="font-weight:600;margin-bottom:.5rem;">Check your inbox.</p>
-        <p style="font-size:.875rem;color:var(--muted);">The cheatsheet is on its way. Check spam if it doesn't arrive within 2 minutes.</p>
+        <p style="font-weight:600;margin-bottom:.5rem;">Thanks, we&#39;ve got it.</p>
+        <p style="font-size:.875rem;color:var(--muted);">We&#39;ll be in touch.</p>
       </div>
     </div>
   </section>
   <script>
   function handleCheatsheetSubmit(e) {
     e.preventDefault();
-    const email = e.target.email.value;
-    // Wire to your email service endpoint here — replace URL with Formspree/ConvertKit/etc.
-    fetch('https://formspree.io/f/hcm-tables-cheatsheet', {
+    var form = e.target;
+    var btn = form.querySelector('button[type="submit"]');
+    var hp = form.querySelector('input[name="hp"]');
+    var err = document.getElementById('cheatsheet-error');
+    btn.disabled = true;
+    err.style.display = 'none';
+    fetch('/api/subscribe', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({ email: email, form: 'otbi-cheatsheet' })
-    }).catch(() => {}).finally(() => {
-      document.getElementById('cheatsheet-form').style.display = 'none';
-      document.getElementById('cheatsheet-success').style.display = 'block';
-      if (typeof gtag !== 'undefined') { gtag('event', 'cheatsheet_signup', { email: email }); }
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: form.email.value.trim(), source: 'otbi-template-pack', type: 'lead', hp: hp ? hp.value : '' })
+    }).then(function (r) {
+      return r.json().then(function (d) { return { ok: r.ok && d && d.ok, d: d || {} }; }, function () { return { ok: false, d: {} }; });
+    }).then(function (res) {
+      if (res.ok) {
+        form.style.display = 'none';
+        document.getElementById('cheatsheet-success').style.display = 'block';
+        // No email or other personal data is sent to analytics.
+        if (typeof gtag !== 'undefined') { gtag('event', 'cheatsheet_signup'); }
+      } else {
+        btn.disabled = false;
+        err.textContent = res.d.error || 'Something went wrong. Please try again.';
+        err.style.display = 'block';
+      }
+    }).catch(function () {
+      btn.disabled = false;
+      err.textContent = 'Network error. Please try again.';
+      err.style.display = 'block';
     });
   }
   </script>

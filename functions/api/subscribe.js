@@ -12,12 +12,12 @@
  * Mirrors api/subscribe.js (Vercel). hcm-tables.com is served by Cloudflare Pages,
  * which does not run the Vercel /api/*.js functions, so this file is what production uses.
  *
- * Returns { ok: true } ONLY after the database function answered 'ok' (stored, or a 24 h duplicate of a stored lead).
+ * Returns { ok: true } ONLY after the database function answered 'ok' (new row stored) or 'dup' (accepted, nothing stored: 24 h duplicate or honeypot).
  */
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SOURCE_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/; // must match the hcm_leads_source_chk constraint
-const MAX_BODY_CHARS = 2048;
+const MAX_BODY_BYTES = 2048;
 const MAX_EMAIL = 254;
 const ALLOWED_TYPES = ['lead', 'purchase'];
 
@@ -45,6 +45,31 @@ function clean(value, fallback) {
 function slug(value) {
   const v = typeof value === 'string' ? value.trim().toLowerCase() : '';
   return SOURCE_RE.test(v) ? v : 'unknown';
+}
+
+// Read the body with a hard byte cap, stopping (and cancelling the stream) as soon as it is exceeded.
+// Returns the text, or null when the body is too large.
+async function readLimited(request, max) {
+  const declared = Number(request.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > max) return null;
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      try { await reader.cancel(); } catch (_) { /* ignore */ }
+      return null;
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { all.set(c, off); off += c.byteLength; }
+  return new TextDecoder().decode(all);
 }
 
 async function copyToWebhook(webhookUrl, email, source, type) {
@@ -88,11 +113,11 @@ export async function onRequestPost(context) {
 
   let raw;
   try {
-    raw = await request.text();
+    raw = await readLimited(request, MAX_BODY_BYTES);
   } catch (_) {
     return json({ error: 'Invalid request body' }, 400);
   }
-  if (raw.length > MAX_BODY_CHARS) return json({ error: 'Request too large' }, 413);
+  if (raw === null) return json({ error: 'Request too large' }, 413);
 
   let body;
   try {
@@ -104,9 +129,9 @@ export async function onRequestPost(context) {
     return json({ error: 'Invalid JSON' }, 400);
   }
 
-  // Honeypot: the page adds a hidden field no human fills in. A bot that fills it gets a fake
-  // success and nothing is saved, so it learns nothing about what was rejected.
-  if (typeof body.hp === 'string' && body.hp !== '') return json({ ok: true });
+  // Honeypot: the page adds a hidden field no human fills in. It is passed to the database function, which drops
+  // the lead silently ('dup'), so a bot sees the same success a visitor does and learns nothing.
+  const hp = typeof body.hp === 'string' ? body.hp.slice(0, 64) : '';
 
   const email = typeof body.email === 'string' ? body.email.trim() : '';
   if (!email || !EMAIL_RE.test(email)) return json({ error: 'Valid email required' }, 400);
@@ -117,7 +142,7 @@ export async function onRequestPost(context) {
   const type = ALLOWED_TYPES.includes(body.type) ? body.type : 'lead';
 
   // All validation, dedupe and volume caps live in the database function (the anon key is public, so the
-  // Function alone cannot enforce them). It returns 'ok' | 'invalid' | 'rate_limited'.
+  // Function alone cannot enforce them). It returns 'ok' | 'dup' | 'invalid' | 'rate_limited'.
   let result = null;
   try {
     const res = await fetch(String(supaUrl).replace(/\/+$/, '') + '/rest/v1/rpc/submit_hcm_lead', {
@@ -127,7 +152,7 @@ export async function onRequestPost(context) {
         apikey: supaKey,
         Authorization: 'Bearer ' + supaKey,
       },
-      body: JSON.stringify({ p_email: email, p_source: source, p_type: type, p_hp: '' }),
+      body: JSON.stringify({ p_email: email, p_source: source, p_type: type, p_hp: hp }),
     });
     if (res.status === 200) result = await res.json().catch(() => null);
     else console.error('[subscribe] lead rpc responded ' + res.status);
@@ -136,11 +161,12 @@ export async function onRequestPost(context) {
   }
   if (result === 'rate_limited') return json({ error: 'Too many signups right now. Please try again later.' }, 429);
   if (result === 'invalid') return json({ error: 'Valid email required' }, 400);
-  if (result !== 'ok') return json({ error: 'Could not save your signup. Please try again.' }, 502);
+  if (result !== 'ok' && result !== 'dup') return json({ error: 'Could not save your signup. Please try again.' }, 502);
 
-  // Lead is safely stored. The webhook copy is a bonus and must not delay or fail the response.
+  // Lead is safely stored ('ok' = new row; 'dup' = accepted duplicate/honeypot, nothing stored, no copy sent).
+  // The webhook copy is a bonus and must not delay or fail the response.
   const hook = env.LEADS_WEBHOOK_URL;
-  if (hook) {
+  if (hook && result === 'ok') {
     const p = copyToWebhook(hook, email, source, type);
     if (typeof context.waitUntil === 'function') context.waitUntil(p);
     else await p;

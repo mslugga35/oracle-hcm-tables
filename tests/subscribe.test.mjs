@@ -94,13 +94,38 @@ test('rejects invalid JSON and oversized bodies', async () => {
   assert.equal((await run(null, { raw: big })).res.status, 413);
 });
 
-test('honeypot: filled field gets a fake ok and nothing is saved or forwarded', async () => {
-  const { res, data, calls } = await run({ email: 'bot@b.co', hp: 'http://spam' }, { env: { ...ENV, LEADS_WEBHOOK_URL: HOOK } });
-  assert.equal(res.status, 200);
-  assert.deepEqual(data, { ok: true });
-  assert.equal(calls.length, 0);
-  const empty = await run({ email: 'a@b.co', hp: '' });
-  assert.equal(empty.calls.length, 1);
+test('honeypot: hp is passed to the RPC; a dropped lead still shows success but sends no webhook copy', async () => {
+  const env = { ...ENV, LEADS_WEBHOOK_URL: HOOK };
+  const r = await run({ email: 'bot@b.co', hp: 'http://spam' }, { env, fetchImpl: () => new Response('"dup"', { status: 200 }) });
+  assert.equal(r.res.status, 200);
+  assert.deepEqual(r.data, { ok: true });
+  assert.equal(r.calls.length, 1);
+  assert.equal(JSON.parse(r.calls[0].init.body).p_hp, 'http://spam');
+  assert.equal(JSON.parse((await run({ email: 'a@b.co' })).calls[0].init.body).p_hp, '');
+});
+
+test('duplicate: visitor sees success but the webhook copy is NOT sent', async () => {
+  const env = { ...ENV, LEADS_WEBHOOK_URL: HOOK };
+  const d = await run({ email: 'a@b.co' }, { env, fetchImpl: () => new Response('"dup"', { status: 200 }) });
+  assert.equal(d.res.status, 200);
+  assert.equal(d.data.ok, true);
+  assert.equal(d.calls.length, 1);
+});
+
+test('body limit is enforced while reading (stream cancelled), not after', async () => {
+  let pulled = 0, cancelled = false;
+  const stream = new ReadableStream({
+    pull(c) { pulled++; c.enqueue(new TextEncoder().encode('x'.repeat(1000))); },
+    cancel() { cancelled = true; },
+  });
+  const request = new Request('https://hcm-tables.com/api/subscribe', { method: 'POST', body: stream, duplex: 'half' });
+  const res = await onRequestPost({ request, env: ENV });
+  assert.equal(res.status, 413);
+  assert.equal(cancelled, true);
+  assert.ok(pulled <= 5, 'pulled ' + pulled);
+  // declared content-length over the cap is refused without reading
+  const big = new Request('https://hcm-tables.com/api/subscribe', { method: 'POST', headers: { 'content-length': '999999' }, body: '{}' });
+  assert.equal((await onRequestPost({ request: big, env: ENV })).status, 413);
 });
 
 test('source is a bounded slug and type is whitelisted', async () => {
