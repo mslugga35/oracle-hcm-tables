@@ -39,7 +39,7 @@ function handleSubscribe(e, formId, source, type) {
   })
   .then(function(res) {
     if (res.ok && res.data.ok) {
-      form.innerHTML = '<p style="color:#4ade80;font-weight:600;margin:0.5rem 0">Sent! Check your inbox.</p>';
+      form.innerHTML = '<p style="color:#4ade80;font-weight:600;margin:0.5rem 0">Thanks, we&#39;ve got it. We&#39;ll be in touch.</p>';
       if (msg) msg.style.display = 'none';
     } else {
       fail(res.data.error || 'Something went wrong. Please try again.');

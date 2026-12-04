@@ -22,7 +22,7 @@ async function run(body, { env = ENV, fetchImpl, raw } = {}) {
   globalThis.fetch = async (url, init) => {
     calls.push({ url, init });
     if (fetchImpl) return fetchImpl(url, init);
-    return new Response(null, { status: url.startsWith(SUPA) ? 201 : 204 });
+    return url.startsWith(SUPA) ? new Response('"ok"', { status: 200 }) : new Response(null, { status: 204 });
   };
   const origErr = console.error;
   console.error = () => {};
@@ -35,24 +35,25 @@ async function run(body, { env = ENV, fetchImpl, raw } = {}) {
   }
 }
 
-test('valid signup is inserted into hcm_leads with minimal return and returns ok', async () => {
+test('valid signup calls the submit_hcm_lead RPC and returns ok', async () => {
   const { res, calls, data } = await run({ email: ' a@b.co ', source: 'Home', type: 'purchase' });
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /application\/json/);
   assert.deepEqual(data, { ok: true });
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, SUPA + '/rest/v1/hcm_leads');
-  assert.equal(calls[0].init.headers.Prefer, 'return=minimal');
+  assert.equal(calls[0].url, SUPA + '/rest/v1/rpc/submit_hcm_lead');
   assert.equal(calls[0].init.headers.apikey, KEY);
-  assert.deepEqual(JSON.parse(calls[0].init.body), { email: 'a@b.co', source: 'home', type: 'purchase' });
+  assert.deepEqual(JSON.parse(calls[0].init.body), { p_email: 'a@b.co', p_source: 'home', p_type: 'purchase', p_hp: '' });
 });
 
-test('success is reported only when Supabase answers 201', async () => {
-  for (const status of [200, 400, 401, 409, 500]) {
-    const { res, data } = await run({ email: 'a@b.co' }, { fetchImpl: () => new Response('', { status }) });
+test('success is reported only when the RPC answers "ok"', async () => {
+  for (const status of [201, 400, 401, 404, 500]) {
+    const { res, data } = await run({ email: 'a@b.co' }, { fetchImpl: () => new Response('"ok"', { status }) });
     assert.equal(res.status, 502, 'status ' + status);
     assert.equal(data.ok, undefined);
   }
+  const odd = await run({ email: 'a@b.co' }, { fetchImpl: () => new Response('{"x":1}', { status: 200 }) });
+  assert.equal(odd.res.status, 502);
   const thrown = await run({ email: 'a@b.co' }, { fetchImpl: () => { throw new Error(KEY); } });
   assert.equal(thrown.res.status, 502);
 });
@@ -68,6 +69,14 @@ test('never echoes the anon key, webhook URL or database URL', async () => {
     const s = JSON.stringify(out.data);
     assert.ok(!s.includes('SECRET-TOKEN') && !s.includes(KEY) && !s.includes('supabase.example'));
   }
+});
+
+test('RPC verdicts map to HTTP codes: rate_limited 429, invalid 400', async () => {
+  const lim = await run({ email: 'a@b.co' }, { fetchImpl: () => new Response('"rate_limited"', { status: 200 }) });
+  assert.equal(lim.res.status, 429);
+  assert.equal(lim.data.ok, undefined);
+  const inv = await run({ email: 'a@b.co' }, { fetchImpl: () => new Response('"invalid"', { status: 200 }) });
+  assert.equal(inv.res.status, 400);
 });
 
 test('rejects bad or missing email without calling anything', async () => {
@@ -96,9 +105,9 @@ test('honeypot: filled field gets a fake ok and nothing is saved or forwarded', 
 
 test('source is a bounded slug and type is whitelisted', async () => {
   const bad = await run({ email: 'a@b.co', source: 'y'.repeat(30) + '\n@everyone' + 'z'.repeat(100), type: 'evil' });
-  assert.deepEqual(JSON.parse(bad.calls[0].init.body), { email: 'a@b.co', source: 'unknown', type: 'lead' });
+  assert.deepEqual(JSON.parse(bad.calls[0].init.body), { p_email: 'a@b.co', p_source: 'unknown', p_type: 'lead', p_hp: '' });
   const good = await run({ email: 'a@b.co', source: 'hcm-cookbook-197', type: 'purchase' });
-  assert.equal(JSON.parse(good.calls[0].init.body).source, 'hcm-cookbook-197');
+  assert.equal(JSON.parse(good.calls[0].init.body).p_source, 'hcm-cookbook-197');
 });
 
 test('missing Supabase env returns 503 JSON, no fetch', async () => {
@@ -119,7 +128,7 @@ test('optional webhook copy: sent after save, failure never changes the result',
   const sent = JSON.parse(ok.calls[1].init.body);
   assert.equal(sent.embeds[0].fields[0].value, 'a@b.co');
   assert.deepEqual(sent.allowed_mentions, { parse: [] });
-  const dead = await run({ email: 'a@b.co' }, { env, fetchImpl: (url) => { if (url === HOOK) throw new Error('down'); return new Response(null, { status: 201 }); } });
+  const dead = await run({ email: 'a@b.co' }, { env, fetchImpl: (url) => { if (url === HOOK) throw new Error('down'); return new Response('"ok"', { status: 200 }); } });
   assert.equal(dead.res.status, 200);
   // The webhook is never called when the save failed.
   const failed = await run({ email: 'a@b.co' }, { env, fetchImpl: () => new Response('', { status: 500 }) });

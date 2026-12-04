@@ -1,18 +1,18 @@
 /**
  * CF Pages Function: /api/subscribe
- * POST: validate an email lead and SAVE it to Supabase (table public.hcm_leads).
+ * POST: validate an email lead and SAVE it to Supabase via the RPC public.submit_hcm_lead (table public.hcm_leads).
  * A new row is what triggers the owner notification (Hetzner poller, see supabase/README.md).
  * An optional Discord webhook copy is sent best-effort and never decides success.
  *
  * Env vars (set in CF Pages project settings; names only, never commit values):
  *   SUPABASE_URL        - project URL, e.g. https://<ref>.supabase.co
- *   SUPABASE_ANON_KEY   - the public (anon) key. It can only INSERT three columns into hcm_leads.
+ *   SUPABASE_ANON_KEY   - the public (anon) key. It can only EXECUTE submit_hcm_lead (no table access).
  *   LEADS_WEBHOOK_URL   - OPTIONAL Discord-style webhook; best-effort copy, never returned to the client
  *
  * Mirrors api/subscribe.js (Vercel). hcm-tables.com is served by Cloudflare Pages,
  * which does not run the Vercel /api/*.js functions, so this file is what production uses.
  *
- * Returns { ok: true } ONLY after Supabase confirmed the insert (HTTP 201).
+ * Returns { ok: true } ONLY after the database function answered 'ok' (stored, or a 24 h duplicate of a stored lead).
  */
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -116,24 +116,27 @@ export async function onRequestPost(context) {
   const source = slug(body.source);
   const type = ALLOWED_TYPES.includes(body.type) ? body.type : 'lead';
 
-  let saved = false;
+  // All validation, dedupe and volume caps live in the database function (the anon key is public, so the
+  // Function alone cannot enforce them). It returns 'ok' | 'invalid' | 'rate_limited'.
+  let result = null;
   try {
-    const res = await fetch(String(supaUrl).replace(/\/+$/, '') + '/rest/v1/hcm_leads', {
+    const res = await fetch(String(supaUrl).replace(/\/+$/, '') + '/rest/v1/rpc/submit_hcm_lead', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         apikey: supaKey,
         Authorization: 'Bearer ' + supaKey,
-        Prefer: 'return=minimal', // anon has no SELECT: never ask for the row back
       },
-      body: JSON.stringify({ email, source, type }),
+      body: JSON.stringify({ p_email: email, p_source: source, p_type: type, p_hp: '' }),
     });
-    saved = res.status === 201;
-    if (!saved) console.error('[subscribe] lead insert responded ' + res.status);
+    if (res.status === 200) result = await res.json().catch(() => null);
+    else console.error('[subscribe] lead rpc responded ' + res.status);
   } catch (_) {
-    console.error('[subscribe] lead insert request failed');
+    console.error('[subscribe] lead rpc request failed');
   }
-  if (!saved) return json({ error: 'Could not save your signup. Please try again.' }, 502);
+  if (result === 'rate_limited') return json({ error: 'Too many signups right now. Please try again later.' }, 429);
+  if (result === 'invalid') return json({ error: 'Valid email required' }, 400);
+  if (result !== 'ok') return json({ error: 'Could not save your signup. Please try again.' }, 502);
 
   // Lead is safely stored. The webhook copy is a bonus and must not delay or fail the response.
   const hook = env.LEADS_WEBHOOK_URL;

@@ -31,34 +31,71 @@ const rows = async () => (await (await rest('GET', 'hcm_leads?select=id,email,so
 
 // ---- A. database-level proof as the anon role (what anyone holding the public key can do) ----
 console.log('== A. anon role against PostgREST');
+const rpc = (body, extra = {}) => rest('POST', 'rpc/submit_hcm_lead', ANON, body, { Prefer: '', ...extra });
+const backdate = () => rest('PATCH', 'hcm_leads?id=gt.0', SERVICE, { created_at: new Date(Date.now() - 2 * 3600e3).toISOString() });
 check('start: table empty (service read)', (await rows()).length, 0);
 let r = await rest('POST', 'hcm_leads', ANON, { email: 'direct@example.com', source: 'sql-cheatsheet', type: 'lead' });
-check('anon valid insert', r.status, 201);
+check('anon DIRECT insert is now refused', r.status, (s) => s === 401 || s === 403);
 r = await rest('GET', 'hcm_leads?select=*', ANON);
 check('anon cannot SELECT', r.status, (s) => s === 401 || s === 403);
 r = await rest('PATCH', 'hcm_leads?id=gt.0', ANON, { email: 'hacked@example.com' });
 check('anon cannot UPDATE', r.status, (s) => s === 401 || s === 403);
 r = await rest('DELETE', 'hcm_leads?id=gt.0', ANON);
 check('anon cannot DELETE', r.status, (s) => s === 401 || s === 403);
-r = await rest('POST', 'hcm_leads', ANON, { email: 'x@example.com', created_at: '2000-01-01T00:00:00Z' });
-check('anon cannot set created_at', r.status, (s) => s === 401 || s === 403);
-r = await rest('POST', 'hcm_leads', ANON, { email: 'x@example.com', id: 999 });
-check('anon cannot set id', r.status, (s) => s === 401 || s === 403 || s === 400);
-r = await rest('POST', 'hcm_leads', ANON, { email: 'x@example.com' }, { Prefer: 'return=representation' });
-check('anon cannot read back via return=representation', r.status, (s) => s === 401 || s === 403);
+check('nothing stored by the direct attempts', (await rows()).length, 0);
+r = await rpc({ p_email: 'direct@example.com', p_source: 'sql-cheatsheet', p_type: 'lead' });
+check('RPC valid submit returns "ok"', [r.status, await r.json()], (v) => v[0] === 200 && v[1] === 'ok');
+check('RPC stored exactly that row', (await rows()).map((x) => x.email), (v) => v.length === 1 && v[0] === 'direct@example.com');
+r = await rpc({ p_email: 'b@example.com' }, { Prefer: 'return=representation' });
+check('RPC cannot be used to read rows (only a verdict string comes back)', await r.text(), '"ok"');
+r = await rest('POST', 'rpc/submit_hcm_lead?select=*', ANON, { p_email: 'c@example.com' });
+check('RPC response never contains table data', (await r.text()).includes('@'), false);
+r = await rpc({ p_email: 'direct@example.com' });
+check('RPC dedupe: same email again returns ok', await r.json(), 'ok');
+r = await rpc({ p_email: 'DIRECT@Example.com' });
+check('RPC dedupe is case-insensitive', await r.json(), 'ok');
+check('dedupe stored no extra rows', (await rows()).filter((x) => x.email.toLowerCase() === 'direct@example.com').length, 1);
+r = await rpc({ p_email: 'bot@example.com', p_hp: 'spam' });
+check('RPC honeypot returns ok but stores nothing', [await r.json(), (await rows()).some((x) => x.email === 'bot@example.com')], (v) => v[0] === 'ok' && v[1] === false);
 for (const [label, body] of [
-  ['bad email (no @)', { email: 'nope' }],
-  ['email with newline', { email: 'a@b.co\nBcc: x@y.z' }],
-  ['email 255 chars', { email: 'a'.repeat(250) + '@b.co' }],
-  ['source with spaces/caps', { email: 'a@b.co', source: 'Bad Source' }],
-  ['source 65 chars', { email: 'a@b.co', source: 'a'.repeat(65) }],
-  ['type outside whitelist', { email: 'a@b.co', type: 'admin' }],
-  ['missing email', { source: 'x' }],
+  ['bad email (no @)', { p_email: 'nope' }],
+  ['email with newline', { p_email: 'a@b.co\nBcc: x@y.z' }],
+  ['email 255 chars', { p_email: 'a'.repeat(250) + '@b.co' }],
+  ['missing email', { p_source: 'x' }],
+  ['empty email', { p_email: '' }],
 ]) {
-  r = await rest('POST', 'hcm_leads', ANON, body);
-  check(`rejected: ${label} (400 constraint or 401 RLS check)`, r.status, (s) => s === 400 || s === 401);
+  r = await rpc(body);
+  const v = r.status === 200 ? await r.json() : `http ${r.status}`;
+  check(`RPC rejects: ${label}`, v, (x) => x === 'invalid' || String(x).startsWith('http 4'));
 }
-check('only the one valid row exists after A', (await rows()).length, 1);
+await rpc({ p_email: 'odd@example.com', p_source: 'Bad Source!!', p_type: 'admin' });
+const odd = (await rows()).find((x) => x.email === 'odd@example.com');
+check('RPC normalises odd source/type instead of storing them', odd && `${odd.source}/${odd.type}`, 'unknown/lead');
+r = await rest('POST', 'rpc/submit_hcm_lead', SERVICE, { p_email: 'svc@example.com' });
+check('service_role may also call it', r.status, 200);
+// Hourly cap = 30 rows (global). Fill up to 30.
+for (let i = 0; (await rows()).length < 30; i++) await rpc({ p_email: `cap${i}@example.com` });
+check('table holds exactly 30 rows at the hourly cap', (await rows()).length, 30);
+r = await rpc({ p_email: 'overflow@example.com' });
+check('31st distinct lead in an hour -> rate_limited', await r.json(), 'rate_limited');
+check('overflow lead was not stored', (await rows()).some((x) => x.email === 'overflow@example.com'), false);
+r = await rpc({ p_email: 'direct@example.com' });
+check('a duplicate is still ok while capped (not an error)', await r.json(), 'ok');
+// Daily cap = 200 rows. Time cannot be waited out, so move existing rows to 2 h ago (service role) and refill.
+let guard = 0;
+while ((await rows()).length < 200 && guard++ < 20) {
+  r = await backdate();
+  if (guard === 1) check('(setup) service role back-dated rows by 2 h', r.status, (s) => s === 204 || s === 200);
+  if (guard === 1) { r = await rpc({ p_email: 'afterhour@example.com' }); check('hourly window slides: accepted again once rows are > 1 h old', await r.json(), 'ok'); }
+  for (let k = 0; k < 29 && (await rows()).length < 200; k++) await rpc({ p_email: `fill${guard}-${k}@example.com` });
+}
+await backdate();
+r = await rpc({ p_email: 'x1@example.com' }); await r.json(); // fresh row inside the hour is fine only if under caps
+check('table holds 200 rows inside 24 h', (await rows()).length >= 200, true);
+r = await rpc({ p_email: 'dailyover@example.com' });
+check('next lead inside 24 h -> rate_limited by the DAILY cap (hourly window is empty)', await r.json(), 'rate_limited');
+r = await rest('DELETE', 'hcm_leads?id=gt.0', SERVICE);
+check('(setup) service role cleared the table', [r.status, (await rows()).length], (v) => (v[0] === 204 || v[0] === 200) && v[1] === 0);
 
 // ---- B. the real Pages Function behind a real HTTP server ----
 console.log('== B. Pages Function over HTTP (visitor submit)');
@@ -85,6 +122,8 @@ let o = await post({ email: 'Visitor@Example.com', source: 'sql-cheatsheet', typ
 check('visitor submit returns ok', o, (v) => v.status === 200 && v.data.ok === true);
 let all = await rows();
 check('lead is stored', all.map((x) => x.email), (v) => v.includes('Visitor@Example.com'));
+o = await post({ email: 'visitor@example.com', source: 'sql-cheatsheet' });
+check('same visitor again within 24 h: ok, no duplicate row', [o.status, (await rows()).filter((x) => x.email.toLowerCase() === 'visitor@example.com').length], (v) => v[0] === 200 && v[1] === 1);
 o = await post({ email: 'buyer@example.com', source: 'hcm-cookbook-197', type: 'purchase' });
 check('purchase submit ok + stored with type', (await rows()).filter((x) => x.email === 'buyer@example.com').map((x) => x.type), (v) => v.length === 1 && v[0] === 'purchase');
 o = await post({ email: 'slugfix@example.com', source: 'Evil Source!!', type: 'weird' });
@@ -131,7 +170,7 @@ const state = path.join(tmp, 'state.json');
 const run = (alert, ...a) => spawnSync(process.execPath, [NOTIFIER, 'hcm-leads', ...a], { encoding: 'utf8', env: { ...process.env, LEAD_NOTIFY_ENV: envFile, LEAD_NOTIFY_STATE: state, LEAD_NOTIFY_ALERT: alert } });
 const total = (await rows()).length;
 let n = run(okAlert, '--dry-run');
-check('dry-run lists all rows and formats alerts', [n.status, /(\d+) new after id 0 \(dry run\)/.exec(n.stdout)?.[1], n.stdout.includes('New HCM Tables lead'), n.stdout.includes('Email: direct@example.com')], (v) => v[0] === 0 && Number(v[1]) === total && v[2] && v[3]);
+check('dry-run lists all rows and formats alerts', [n.status, /(\d+) new after id 0 \(dry run\)/.exec(n.stdout)?.[1], n.stdout.includes('New HCM Tables lead'), n.stdout.includes('Email: Visitor@Example.com')], (v) => v[0] === 0 && Number(v[1]) === total && v[2] && v[3]);
 check('dry-run sent nothing and saved no state', [fs.existsSync(outLog), fs.existsSync(state)], (v) => !v[0] && !v[1]);
 check('dry-run output has no key material', n.stdout.includes(SERVICE) || n.stderr.includes(SERVICE), false);
 n = run(badAlert);
@@ -143,7 +182,7 @@ check('purchase alert is labelled', sent.some((m) => m.includes('PURCHASE intere
 check('cursor advanced to last row', JSON.parse(fs.readFileSync(state, 'utf8')).lastId, (await rows()).at(-1).id);
 n = run(okAlert);
 check('second run finds nothing new', [/(\d+) new after/.exec(n.stdout)?.[1], fs.readFileSync(outLog, 'utf8').split('----\n').filter(Boolean).length], (v) => v[0] === '0' && v[1] === total);
-await rest('POST', 'hcm_leads', ANON, { email: 'late@example.com', source: 'home', type: 'lead' });
+await rpc({ p_email: 'late@example.com', p_source: 'home', p_type: 'lead' });
 n = run(okAlert);
 check('a new lead after the cursor is alerted exactly once', fs.readFileSync(outLog, 'utf8').split('----\n').filter(Boolean).length, total + 1);
 check('control characters in a field cannot reach the alert text', run(okAlert, '--dry-run').stdout.includes('\u0007'), false);
