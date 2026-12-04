@@ -34,9 +34,10 @@ create policy hcm_leads_service_all on public.hcm_leads
 create index hcm_leads_created_at_idx on public.hcm_leads (created_at desc);
 create index hcm_leads_email_created_idx on public.hcm_leads (lower(email), created_at desc);
 
--- submit_hcm_lead: the public write path. Returns 'ok' | 'dup' | 'invalid' | 'rate_limited' (the Function maps them to 200/200/400/429).
---   'ok'  = a NEW row was stored (only then does the Function send the optional Discord copy)
---   'dup' = accepted but nothing stored: honeypot hit (p_hp not empty) or same email (case-insensitive) within 24 h
+-- submit_hcm_lead: the public write path. Returns 'ok' | 'invalid' | 'rate_limited' (the Function maps them to 200/400/429).
+--   'ok' is returned for a new row, a honeypot hit AND a duplicate alike, so the public cannot probe which emails exist.
+--   honeypot (p_hp not empty) -> nothing stored
+--   same email (case-insensitive) within 24 h -> nothing stored
 --   more than 30 rows in the last hour or 200 in the last 24 h (global) -> 'rate_limited'
 -- Runs as the table owner (bypasses RLS) with an empty search_path; every name is schema-qualified.
 create function public.submit_hcm_lead(
@@ -55,7 +56,7 @@ declare
   v_type   text := coalesce(p_type, 'lead');
 begin
   if coalesce(p_hp, '') <> '' then
-    return 'dup';
+    return 'ok';
   end if;
 
   if pg_catalog.char_length(v_email) not between 3 and 254
@@ -73,7 +74,7 @@ begin
   if exists (select 1 from public.hcm_leads l
               where pg_catalog.lower(l.email) = pg_catalog.lower(v_email)
                 and l.created_at > pg_catalog.now() - interval '24 hours') then
-    return 'dup';
+    return 'ok';
   end if;
 
   if (select pg_catalog.count(*) from public.hcm_leads l where l.created_at > pg_catalog.now() - interval '1 hour') >= 30
@@ -87,7 +88,7 @@ end
 $fn$;
 
 revoke all on function public.submit_hcm_lead(text, text, text, text) from public;
-revoke all on function public.submit_hcm_lead(text, text, text, text) from authenticated;
-grant execute on function public.submit_hcm_lead(text, text, text, text) to anon, service_role;
+revoke all on function public.submit_hcm_lead(text, text, text, text) from authenticated, service_role;
+grant execute on function public.submit_hcm_lead(text, text, text, text) to anon;
 
 commit;

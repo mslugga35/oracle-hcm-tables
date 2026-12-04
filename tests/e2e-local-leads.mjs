@@ -33,15 +33,22 @@ const rows = async () => (await (await rest('GET', 'hcm_leads?select=id,email,so
 
 // ---- A. database-level proof as the anon role (what anyone holding the public key can do) ----
 console.log('== A. anon role against PostgREST');
-const rpc = (body, extra = {}) => rest('POST', 'rpc/submit_hcm_lead', ANON, body, { Prefer: '', ...extra });
+const rpc = async (body, extra = {}) => { const res = await rest('POST', 'rpc/submit_hcm_lead', ANON, body, { Prefer: '', ...extra }); await track(); return res; };
 const backdate = () => rest('PATCH', `hcm_leads?${scope()}`, SERVICE, { created_at: new Date(Date.now() - 2 * 3600e3).toISOString() });
 // Abort before ANY mutation unless the start read succeeded and the table is empty (never touch pre-existing rows).
 const startRes = await rest('GET', 'hcm_leads?select=id&limit=1', SERVICE, undefined, { Prefer: '' });
 const startRows = startRes.ok ? await startRes.json() : null;
 if (!Array.isArray(startRows) || startRows.length !== 0) { console.error(`ABORT: start read failed (${startRes.status}) or table not empty; nothing was changed`); process.exit(2); }
 check('start: table readable and empty', startRows.length, 0);
-let firstId = null; // id of the first row THIS run created; all service-role cleanup is scoped to id >= firstId
-const scope = () => `id=gte.${firstId ?? Number.MAX_SAFE_INTEGER}`;
+// Exact ids this run created: after each of ITS inserts, read rows newer than the watermark (service role) and remember them.
+// All service-role mutation/cleanup is limited to `id=in.(<those ids>)`; with none tracked it matches nothing.
+const created = new Set();
+let watermark = 0;
+const track = async () => {
+  const res = await rest('GET', `hcm_leads?select=id&id=gt.${watermark}&order=id.asc`, SERVICE, undefined, { Prefer: '' });
+  for (const x of await res.json()) { created.add(x.id); watermark = Math.max(watermark, x.id); }
+};
+const scope = () => `id=in.(${created.size ? [...created].join(',') : '-1'})`;
 let r = await rest('POST', 'hcm_leads', ANON, { email: 'direct@example.com', source: 'sql-cheatsheet', type: 'lead' });
 check('anon DIRECT insert is now refused', r.status, (s) => s === 401 || s === 403);
 r = await rest('GET', 'hcm_leads?select=*', ANON);
@@ -50,7 +57,7 @@ check('nothing stored by the direct attempts', (await rows()).length, 0);
 r = await rpc({ p_email: 'direct@example.com', p_source: 'sql-cheatsheet', p_type: 'lead' });
 check('RPC valid submit returns "ok"', [r.status, await r.json()], (v) => v[0] === 200 && v[1] === 'ok');
 check('RPC stored exactly that row', (await rows()).map((x) => x.email), (v) => v.length === 1 && v[0] === 'direct@example.com');
-firstId = (await rows())[0].id;
+check('run tracked exactly the 1 row it created', created.size, 1);
 r = await rest('PATCH', `hcm_leads?${scope()}`, ANON, { email: 'hacked@example.com' });
 check('anon cannot UPDATE', r.status, (s) => s === 401 || s === 403);
 r = await rest('DELETE', `hcm_leads?${scope()}`, ANON);
@@ -59,14 +66,15 @@ check('row untouched after anon UPDATE/DELETE attempts', (await rows()).map((x) 
 r = await rpc({ p_email: 'b@example.com' }, { Prefer: 'return=representation' });
 check('RPC cannot be used to read rows (only a verdict string comes back)', await r.text(), '"ok"');
 r = await rest('POST', 'rpc/submit_hcm_lead?select=*', ANON, { p_email: 'c@example.com' });
+await track();
 check('RPC response never contains table data', (await r.text()).includes('@'), false);
 r = await rpc({ p_email: 'direct@example.com' });
-check('RPC dedupe: same email again returns dup', await r.json(), 'dup');
+check('RPC dedupe: same email again looks identical to a new lead (ok)', await r.json(), 'ok');
 r = await rpc({ p_email: 'DIRECT@Example.com' });
-check('RPC dedupe is case-insensitive', await r.json(), 'dup');
+check('RPC dedupe is case-insensitive', await r.json(), 'ok');
 check('dedupe stored no extra rows', (await rows()).filter((x) => x.email.toLowerCase() === 'direct@example.com').length, 1);
 r = await rpc({ p_email: 'bot@example.com', p_hp: 'spam' });
-check('RPC honeypot returns dup (accepted, not stored)', [await r.json(), (await rows()).some((x) => x.email === 'bot@example.com')], (v) => v[0] === 'dup' && v[1] === false);
+check('RPC honeypot returns ok but stores nothing', [await r.json(), (await rows()).some((x) => x.email === 'bot@example.com')], (v) => v[0] === 'ok' && v[1] === false);
 for (const [label, body] of [
   ['bad email (no @)', { p_email: 'nope' }],
   ['email with newline', { p_email: 'a@b.co\nBcc: x@y.z' }],
@@ -82,15 +90,17 @@ await rpc({ p_email: 'odd@example.com', p_source: 'Bad Source!!', p_type: 'admin
 const odd = (await rows()).find((x) => x.email === 'odd@example.com');
 check('RPC normalises odd source/type instead of storing them', odd && `${odd.source}/${odd.type}`, 'unknown/lead');
 r = await rest('POST', 'rpc/submit_hcm_lead', SERVICE, { p_email: 'svc@example.com' });
-check('service_role may also call it', r.status, 200);
+check('service_role has no EXECUTE on the RPC (anon only)', r.status, (s) => s === 401 || s === 403 || s === 404);
+check('service_role call stored nothing', (await rows()).some((x) => x.email === 'svc@example.com'), false);
 // Hourly cap = 30 rows (global). Fill up to 30.
 for (let i = 0; (await rows()).length < 30; i++) await rpc({ p_email: `cap${i}@example.com` });
 check('table holds exactly 30 rows at the hourly cap', (await rows()).length, 30);
+check('every row in the table is one this run created', (await rows()).every((x) => created.has(x.id)), true);
 r = await rpc({ p_email: 'overflow@example.com' });
 check('31st distinct lead in an hour -> rate_limited', await r.json(), 'rate_limited');
 check('overflow lead was not stored', (await rows()).some((x) => x.email === 'overflow@example.com'), false);
 r = await rpc({ p_email: 'direct@example.com' });
-check('a duplicate is still accepted (dup) while capped, not an error', await r.json(), 'dup');
+check('a duplicate is still accepted (ok) while capped, not an error', await r.json(), 'ok');
 // Daily cap = 200 rows. Time cannot be waited out, so move existing rows to 2 h ago (service role) and refill.
 let guard = 0;
 while ((await rows()).length < 200 && guard++ < 20) {
@@ -109,10 +119,6 @@ check('(setup) service role cleared only the rows this run created', [r.status, 
 
 // ---- B. the real Pages Function behind a real HTTP server ----
 console.log('== B. Pages Function over HTTP (visitor submit)');
-const hookCalls = [];
-const hook = http.createServer((q, s) => { let d = ''; q.on('data', (c) => d += c); q.on('end', () => { hookCalls.push(d); s.statusCode = 204; s.end(); }); }).listen(0, '127.0.0.1');
-await new Promise((r) => hook.once('listening', r));
-const hookUrl = () => `http://127.0.0.1:${hook.address().port}/hook`;
 let env = { SUPABASE_URL: REST, SUPABASE_ANON_KEY: ANON };
 const site = http.createServer(async (q, s) => {
   let d = ''; for await (const c of q) d += c;
@@ -125,6 +131,7 @@ const site = http.createServer(async (q, s) => {
 await new Promise((r) => site.once('listening', r));
 const post = async (body, method = 'POST') => {
   const res = await fetch(`http://127.0.0.1:${site.address().port}/api/subscribe`, { method, headers: { 'Content-Type': 'application/json' }, body: method === 'POST' ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined });
+  await track();
   return { status: res.status, data: await res.json().catch(() => null) };
 };
 
@@ -159,22 +166,10 @@ env = {};
 o = await post({ email: 'noenv@example.com' });
 check('missing env -> 503', o.status, 503);
 check('none of the failed submits were saved', (await rows()).filter((x) => /wrongkey|down@|noenv|bot@|not-an/.test(x.email)).length, 0);
-env = { SUPABASE_URL: REST, SUPABASE_ANON_KEY: ANON, LEADS_WEBHOOK_URL: hookUrl() };
-o = await post({ email: 'withhook@example.com', source: 'home' });
-await new Promise((res) => setTimeout(res, 300));
-check('webhook copy sent when configured', [o.status, hookCalls.length], (v) => v[0] === 200 && v[1] === 1);
-env = { SUPABASE_URL: REST, SUPABASE_ANON_KEY: ANON, LEADS_WEBHOOK_URL: 'http://127.0.0.1:1/dead' };
-o = await post({ email: 'deadhook@example.com' });
-check('dead webhook does not break a saved lead', [o.status, (await rows()).some((x) => x.email === 'deadhook@example.com')], (v) => v[0] === 200 && v[1] === true);
-env = { SUPABASE_URL: REST, SUPABASE_ANON_KEY: ANON, LEADS_WEBHOOK_URL: hookUrl() };
-const hooksBefore = hookCalls.length;
-await post({ email: 'withhook@example.com', source: 'home' });
-await post({ email: 'bot2@example.com', hp: 'x' });
-await new Promise((res) => setTimeout(res, 300));
-check('duplicate and honeypot submits send NO webhook copy', hookCalls.length, hooksBefore);
+env = { SUPABASE_URL: REST, SUPABASE_ANON_KEY: ANON };
 o = await post({ email: 'x'.repeat(5000) });
 check('oversize body (streamed) -> 413 over HTTP', o.status, 413);
-hook.close(); site.close();
+site.close();
 
 // ---- C. notifier ----
 console.log('== C. notifier (lead-notify.mjs)');

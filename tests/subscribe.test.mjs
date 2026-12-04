@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { onRequestPost, onRequest, onRequestOptions } from '../functions/api/subscribe.js';
 
-const HOOK = 'https://discord.example/api/webhooks/SECRET-TOKEN';
 const SUPA = 'https://proj.supabase.example';
 const KEY = 'ANON-KEY-VALUE';
 const ENV = { SUPABASE_URL: SUPA, SUPABASE_ANON_KEY: KEY };
@@ -15,14 +14,14 @@ function req(body, raw) {
   });
 }
 
-// fetchImpl(url, init) is called for BOTH the Supabase insert and the optional webhook.
+// fetchImpl(url, init) is called for the Supabase RPC.
 async function run(body, { env = ENV, fetchImpl, raw } = {}) {
   const calls = [];
   const orig = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     calls.push({ url, init });
     if (fetchImpl) return fetchImpl(url, init);
-    return url.startsWith(SUPA) ? new Response('"ok"', { status: 200 }) : new Response(null, { status: 204 });
+    return new Response('"ok"', { status: 200 });
   };
   const origErr = console.error;
   console.error = () => {};
@@ -58,16 +57,15 @@ test('success is reported only when the RPC answers "ok"', async () => {
   assert.equal(thrown.res.status, 502);
 });
 
-test('never echoes the anon key, webhook URL or database URL', async () => {
-  const env = { ...ENV, LEADS_WEBHOOK_URL: HOOK };
+test('never echoes the anon key or database URL', async () => {
   const outs = [
-    await run({ email: 'a@b.co' }, { env }),
-    await run({ email: 'a@b.co' }, { env, fetchImpl: () => new Response('x', { status: 500 }) }),
-    await run({ email: 'a@b.co' }, { env, fetchImpl: () => { throw new Error(HOOK + KEY + SUPA); } }),
+    await run({ email: 'a@b.co' }),
+    await run({ email: 'a@b.co' }, { fetchImpl: () => new Response('x', { status: 500 }) }),
+    await run({ email: 'a@b.co' }, { fetchImpl: () => { throw new Error(KEY + SUPA); } }),
   ];
   for (const out of outs) {
     const s = JSON.stringify(out.data);
-    assert.ok(!s.includes('SECRET-TOKEN') && !s.includes(KEY) && !s.includes('supabase.example'));
+    assert.ok(!s.includes(KEY) && !s.includes('supabase.example'));
   }
 });
 
@@ -94,9 +92,8 @@ test('rejects invalid JSON and oversized bodies', async () => {
   assert.equal((await run(null, { raw: big })).res.status, 413);
 });
 
-test('honeypot: hp is passed to the RPC; a dropped lead still shows success but sends no webhook copy', async () => {
-  const env = { ...ENV, LEADS_WEBHOOK_URL: HOOK };
-  const r = await run({ email: 'bot@b.co', hp: 'http://spam' }, { env, fetchImpl: () => new Response('"dup"', { status: 200 }) });
+test('honeypot: hp is passed to the RPC and the caller sees the same success as any visitor', async () => {
+  const r = await run({ email: 'bot@b.co', hp: 'http://spam' });
   assert.equal(r.res.status, 200);
   assert.deepEqual(r.data, { ok: true });
   assert.equal(r.calls.length, 1);
@@ -104,12 +101,9 @@ test('honeypot: hp is passed to the RPC; a dropped lead still shows success but 
   assert.equal(JSON.parse((await run({ email: 'a@b.co' })).calls[0].init.body).p_hp, '');
 });
 
-test('duplicate: visitor sees success but the webhook copy is NOT sent', async () => {
-  const env = { ...ENV, LEADS_WEBHOOK_URL: HOOK };
-  const d = await run({ email: 'a@b.co' }, { env, fetchImpl: () => new Response('"dup"', { status: 200 }) });
-  assert.equal(d.res.status, 200);
-  assert.equal(d.data.ok, true);
-  assert.equal(d.calls.length, 1);
+test('an unexpected RPC verdict (e.g. "dup") is never treated as success', async () => {
+  const d = await run({ email: 'a@b.co' }, { fetchImpl: () => new Response('"dup"', { status: 200 }) });
+  assert.equal(d.res.status, 502);
 });
 
 test('body limit is enforced while reading (stream cancelled), not after', async () => {
@@ -136,29 +130,12 @@ test('source is a bounded slug and type is whitelisted', async () => {
 });
 
 test('missing Supabase env returns 503 JSON, no fetch', async () => {
-  for (const env of [{}, { SUPABASE_URL: SUPA }, { SUPABASE_ANON_KEY: KEY }, { LEADS_WEBHOOK_URL: HOOK }]) {
+  for (const env of [{}, { SUPABASE_URL: SUPA }, { SUPABASE_ANON_KEY: KEY }]) {
     const { res, calls, data } = await run({ email: 'a@b.co' }, { env });
     assert.equal(res.status, 503);
     assert.ok(data.error);
     assert.equal(calls.length, 0);
   }
-});
-
-test('optional webhook copy: sent after save, failure never changes the result', async () => {
-  const env = { ...ENV, LEADS_WEBHOOK_URL: HOOK };
-  const ok = await run({ email: 'a@b.co', source: 'home', type: 'purchase' }, { env });
-  assert.equal(ok.res.status, 200);
-  assert.equal(ok.calls.length, 2);
-  assert.equal(ok.calls[1].url, HOOK);
-  const sent = JSON.parse(ok.calls[1].init.body);
-  assert.equal(sent.embeds[0].fields[0].value, 'a@b.co');
-  assert.deepEqual(sent.allowed_mentions, { parse: [] });
-  const dead = await run({ email: 'a@b.co' }, { env, fetchImpl: (url) => { if (url === HOOK) throw new Error('down'); return new Response('"ok"', { status: 200 }); } });
-  assert.equal(dead.res.status, 200);
-  // The webhook is never called when the save failed.
-  const failed = await run({ email: 'a@b.co' }, { env, fetchImpl: () => new Response('', { status: 500 }) });
-  assert.equal(failed.res.status, 502);
-  assert.equal(failed.calls.length, 1);
 });
 
 test('other methods get JSON 405; OPTIONS gets 204', async () => {

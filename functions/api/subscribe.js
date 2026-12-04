@@ -2,17 +2,15 @@
  * CF Pages Function: /api/subscribe
  * POST: validate an email lead and SAVE it to Supabase via the RPC public.submit_hcm_lead (table public.hcm_leads).
  * A new row is what triggers the owner notification (Hetzner poller, see supabase/README.md).
- * An optional Discord webhook copy is sent best-effort and never decides success.
  *
  * Env vars (set in CF Pages project settings; names only, never commit values):
  *   SUPABASE_URL        - project URL, e.g. https://<ref>.supabase.co
  *   SUPABASE_ANON_KEY   - the public (anon) key. It can only EXECUTE submit_hcm_lead (no table access).
- *   LEADS_WEBHOOK_URL   - OPTIONAL Discord-style webhook; best-effort copy, never returned to the client
  *
  * Mirrors api/subscribe.js (Vercel). hcm-tables.com is served by Cloudflare Pages,
  * which does not run the Vercel /api/*.js functions, so this file is what production uses.
  *
- * Returns { ok: true } ONLY after the database function answered 'ok' (new row stored) or 'dup' (accepted, nothing stored: 24 h duplicate or honeypot).
+ * Returns { ok: true } ONLY after the database function answered 'ok' (new row, 24 h duplicate and honeypot all look the same to the caller).
  */
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -32,13 +30,6 @@ function json(body, status = 200, extra = {}) {
     status,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...CORS, ...extra },
   });
-}
-
-// Strip control characters and cap length for the Discord copy.
-function clean(value, fallback) {
-  if (typeof value !== 'string') return fallback;
-  const v = value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 64);
-  return v || fallback;
 }
 
 // Source must be a short slug; anything else is stored as 'unknown' (never rejected, never free text).
@@ -72,34 +63,6 @@ async function readLimited(request, max) {
   return new TextDecoder().decode(all);
 }
 
-async function copyToWebhook(webhookUrl, email, source, type) {
-  const payload = {
-    content: null,
-    // Empty allowed_mentions so user-supplied text can never ping anyone.
-    allowed_mentions: { parse: [] },
-    embeds: [{
-      title: type === 'purchase' ? 'Purchase Interest' : 'New Lead',
-      color: type === 'purchase' ? 0xe05a2b : 0x60a5fa,
-      fields: [
-        { name: 'Email', value: email, inline: true },
-        { name: 'Source', value: clean(source, 'unknown'), inline: true },
-        { name: 'Type', value: type, inline: true },
-      ],
-      timestamp: new Date().toISOString(),
-    }],
-  };
-  try {
-    const res = await fetch(webhookUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) console.error('[subscribe] webhook copy responded ' + res.status);
-  } catch (_) {
-    console.error('[subscribe] webhook copy failed');
-  }
-}
-
 export async function onRequestPost(context) {
   const { request, env } = context;
 
@@ -130,7 +93,7 @@ export async function onRequestPost(context) {
   }
 
   // Honeypot: the page adds a hidden field no human fills in. It is passed to the database function, which drops
-  // the lead silently ('dup'), so a bot sees the same success a visitor does and learns nothing.
+  // the lead silently, so a bot sees the same success a visitor does and learns nothing.
   const hp = typeof body.hp === 'string' ? body.hp.slice(0, 64) : '';
 
   const email = typeof body.email === 'string' ? body.email.trim() : '';
@@ -142,7 +105,7 @@ export async function onRequestPost(context) {
   const type = ALLOWED_TYPES.includes(body.type) ? body.type : 'lead';
 
   // All validation, dedupe and volume caps live in the database function (the anon key is public, so the
-  // Function alone cannot enforce them). It returns 'ok' | 'dup' | 'invalid' | 'rate_limited'.
+  // Function alone cannot enforce them). It returns 'ok' | 'invalid' | 'rate_limited'.
   let result = null;
   try {
     const res = await fetch(String(supaUrl).replace(/\/+$/, '') + '/rest/v1/rpc/submit_hcm_lead', {
@@ -161,16 +124,7 @@ export async function onRequestPost(context) {
   }
   if (result === 'rate_limited') return json({ error: 'Too many signups right now. Please try again later.' }, 429);
   if (result === 'invalid') return json({ error: 'Valid email required' }, 400);
-  if (result !== 'ok' && result !== 'dup') return json({ error: 'Could not save your signup. Please try again.' }, 502);
-
-  // Lead is safely stored ('ok' = new row; 'dup' = accepted duplicate/honeypot, nothing stored, no copy sent).
-  // The webhook copy is a bonus and must not delay or fail the response.
-  const hook = env.LEADS_WEBHOOK_URL;
-  if (hook && result === 'ok') {
-    const p = copyToWebhook(hook, email, source, type);
-    if (typeof context.waitUntil === 'function') context.waitUntil(p);
-    else await p;
-  }
+  if (result !== 'ok') return json({ error: 'Could not save your signup. Please try again.' }, 502);
 
   return json({ ok: true });
 }
