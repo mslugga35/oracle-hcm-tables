@@ -100,7 +100,7 @@ r = await rpc({ p_email: 'overflow@example.com' });
 check('31st distinct lead in an hour -> rate_limited', await r.json(), 'rate_limited');
 check('overflow lead was not stored', (await rows()).some((x) => x.email === 'overflow@example.com'), false);
 r = await rpc({ p_email: 'direct@example.com' });
-check('a duplicate is still accepted (ok) while capped, not an error', await r.json(), 'ok');
+check('a duplicate gets the same rate_limited as a new lead while capped (no enumeration)', await r.json(), 'rate_limited');
 // Daily cap = 200 rows. Time cannot be waited out, so move existing rows to 2 h ago (service role) and refill.
 let guard = 0;
 while ((await rows()).length < 200 && guard++ < 20) {

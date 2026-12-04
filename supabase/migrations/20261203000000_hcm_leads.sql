@@ -71,15 +71,16 @@ begin
   -- One writer at a time, so concurrent submits cannot slip past the caps.
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('public.hcm_leads'));
 
+  -- Caps first: during a cap every caller (new or duplicate) gets 'rate_limited', so a cap cannot reveal which emails exist.
+  if (select pg_catalog.count(*) from public.hcm_leads l where l.created_at > pg_catalog.now() - interval '1 hour') >= 30
+     or (select pg_catalog.count(*) from public.hcm_leads l where l.created_at > pg_catalog.now() - interval '24 hours') >= 200 then
+    return 'rate_limited';
+  end if;
+
   if exists (select 1 from public.hcm_leads l
               where pg_catalog.lower(l.email) = pg_catalog.lower(v_email)
                 and l.created_at > pg_catalog.now() - interval '24 hours') then
     return 'ok';
-  end if;
-
-  if (select pg_catalog.count(*) from public.hcm_leads l where l.created_at > pg_catalog.now() - interval '1 hour') >= 30
-     or (select pg_catalog.count(*) from public.hcm_leads l where l.created_at > pg_catalog.now() - interval '24 hours') >= 200 then
-    return 'rate_limited';
   end if;
 
   insert into public.hcm_leads (email, source, type) values (v_email, v_source, v_type);
