@@ -84,7 +84,7 @@ test('CSP closes the injection paths unsafe-inline leaves open', () => {
   assert.deepEqual(csp['object-src'], ["'none'"]);
   assert.deepEqual(csp['base-uri'], ["'self'"]);
   assert.deepEqual(csp['frame-ancestors'], ["'self'"]);
-  assert.deepEqual(csp['form-action'], ["'self'", 'mailto:']);
+  assert.deepEqual(csp['form-action'], ["'self'", 'mailto:', 'https://formspree.io']);
   assert.ok('upgrade-insecure-requests' in csp, 'upgrade-insecure-requests missing');
 });
 
@@ -185,4 +185,10 @@ test('SPA assets use root-absolute paths so /table/<NAME> deep links load', () =
     assert.doesNotMatch(src, /fetch\(\s*['"`]data\//, `${f} has a relative data/ fetch`);
     assert.doesNotMatch(src, /<script[^>]+src="(?!\/|https?:)[^"]+"/, `${f} has a relative <script src>`);
   }
+});
+
+test('Formspree forms and fetches are allowed (oracle-hcm-consultants form, otbi-template-pack fetch)', () => {
+  const csp = parseCsp(globalHeaders()['content-security-policy']);
+  assert.ok(csp['form-action'].includes('https://formspree.io'), 'form-action must allow formspree');
+  assert.ok(csp['connect-src'].includes('https://formspree.io'), 'connect-src must allow formspree');
 });
