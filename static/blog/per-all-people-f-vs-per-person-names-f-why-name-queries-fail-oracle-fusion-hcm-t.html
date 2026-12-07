@@ -102,7 +102,7 @@
         <h1>PER_ALL_PEOPLE_F vs PER_PERSON_NAMES_F: why name queries fail (Oracle Fusion HCM tables in 2026)</h1>
         <div class="blog-article-meta">
           <time datetime="2026-08-28T14:17:17.000Z">August 28, 2026</time>
-          <span>19 min read</span>
+          <span>10 min read</span>
           <address rel="author">Oracle HCM Tables </address>
         </div>
         
@@ -137,9 +137,9 @@
     <tr>
       <td><strong>Use these resources</strong></td>
       <td>
-        Browse <a href="https://hcm-tables.com/PER_ALL_PEOPLE_F" target="_blank">oracle hcm tables for PER_ALL_PEOPLE_F</a> and
-        <a href="https://hcm-tables.com/PER_PERSON_NAMES_F" target="_blank">oracle hcm tables for PER_PERSON_NAMES_F</a>,
-        then validate assignment scope via <a href="https://hcm-tables.com/PER_ALL_ASSIGNMENTS_F" target="_blank">PER_ALL_ASSIGNMENTS_F</a>.
+        Browse <a href="https://hcm-tables.com/table/PER_ALL_PEOPLE_F" target="_blank">oracle hcm tables for PER_ALL_PEOPLE_F</a> and
+        <a href="https://hcm-tables.com/table/PER_PERSON_NAMES_F" target="_blank">oracle hcm tables for PER_PERSON_NAMES_F</a>,
+        then validate assignment scope via <a href="https://hcm-tables.com/table/PER_ALL_ASSIGNMENTS_F" target="_blank">PER_ALL_ASSIGNMENTS_F</a>.
       </td>
     </tr>
   </tbody>
@@ -148,7 +148,7 @@
 <ul>
   <li><strong>PER_ALL_PEOPLE_F</strong> is date-effective person core, and name attributes are not guaranteed to match without correct joins to <strong>PER_PERSON_NAMES_F</strong>.</li>
   <li><strong>PER_PERSON_NAMES_F</strong> can hold multiple name rows per person over time (and sometimes multiple name types), so a naive join explodes rows.</li>
-  <li>The problem is that most queries only want current state, and forgetting to filter for it is the <strong>#1 cause</strong> of inflated headcount numbers in Oracle HCM reporting.</li>
+  <li>The problem is that most queries only want current state, and forgetting to filter for it is <strong>a common cause</strong> of inflated headcount numbers in Oracle HCM reporting.</li>
   <li>If you’re doing OTBI reporting, know what the BI layer exposes versus what you must pull using <em>physical SQL</em>.</li>
   <li>Field-length mismatches can truncate output even when the join is logically correct, which is why name queries fail in the real world.</li>
   <li>For variable assignment populations, validate filters using <code>PER_ALL_ASSIGNMENTS_F</code>, then only join names after your person set is correct.</li>
@@ -194,7 +194,7 @@
         <div style="color: white; font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;">Did You Know?</div>
       </div>
       <div style="color: white; font-size: 20px; font-weight: 700; line-height: 1.4;">
-        The maximum length for <code>LAST_NAME</code> is 150 characters in <code>PER_ALL_PEOPLE_F</code>. If your BIP templates or staging columns are shorter, your join can be correct and your output still be wrong.
+        The maximum length for <code>LAST_NAME</code> is 150 characters in <code>PER_PERSON_NAMES_F</code>. If your BIP templates or staging columns are shorter, your join can be correct and your output still be wrong.
       </div>
     </div>
   </div>
@@ -203,7 +203,7 @@
 <h2>What to filter in PER_ALL_PEOPLE_F vs PER_PERSON_NAMES_F (a production-ready pattern)</h2>
 <p>Here’s the exact column that fixes it — and why every other approach eventually fails. Use the change marker to force the intended record version when you’re working against <code>PER_ALL_ASSIGNMENTS_M</code> and related effective-dated structures, then carry the same “current” window logic to names.</p>
 
-<p>Add <code>WHERE EFFECTIVE_LATEST_CHANGE = 'Y'</code> to every query against <code>PER_ALL_ASSIGNMENTS_M</code>. That single column eliminates 95% of duplicate row problems. Then you join names against a stable person set.</p>
+<p>Add <code>WHERE EFFECTIVE_LATEST_CHANGE = 'Y'</code> to every query against <code>PER_ALL_ASSIGNMENTS_M</code>. That single column prevents a common source of duplicate rows. Then you join names against a stable person set.</p>
 
 <p>Even if your immediate problem is name mismatch, the root cause is often that you started from the wrong population. If your assignment population is duplicated across effective rows, your person joins inherit that duplication.</p>
 
@@ -220,16 +220,16 @@
 <h2>OTBI reporting vs physical SQL: why name queries fail differently in 2026</h2>
 <p>In 2026, most teams try to solve name mismatches inside OTBI reporting first. Sometimes that works, mostly when the subject area exposes the right grain. But name queries fail when OTBI subject area joins cannot express the exact effective-date and name-type constraints you actually need.</p>
 
-<p>Most compliance reporting requires physical SQL because OTBI subject areas don't expose the raw legislative data needed for EEO-1 and ACA calculations. The same principle applies to “name as an identifier” scenarios where you need a precise “current” name record.</p>
+<p>Compliance reporting often needs physical SQL, because OTBI subject areas may not expose all of the raw legislative data that EEO-1 and ACA calculations use. The same principle applies to “name as an identifier” scenarios where you need a precise “current” name record.</p>
 
 <p>If you’re reporting through OTBI/BI Publisher, you need to be explicit about what layer is allowed to filter. That’s why we separate logical OTBI queries from physical SQL patterns when we help teams validate their hcm data model assumptions.</p>
 
-<h2>BI Publisher and fast formula edge cases (where your name is correct but output still fails)</h2>
+<h2>BI Publisher edge cases (where your name is correct but output still fails)</h2>
 <p>Even when the join logic is right, output systems can break the result. BI Publisher layouts often have field length limits, and name components can exceed those limits once you concatenate first, middle, and last names.</p>
 
 <p><strong>Another field-length trap:</strong> the <code>FULL_NAME</code> concatenation can exceed expected template sizes. If your report expects shorter strings, you end up with truncation that looks like the wrong person name.</p>
 
-<p>And if you try to “fix” names using fast formula, you can easily mask the real issue. fast formula can format and choose which fields to display, but it does not correct the underlying record scope. If <code>PER_PERSON_NAMES_F</code> returns multiple rows, fast formula can’t magically pick the correct one unless you already narrowed the dataset.</p>
+
 
 <div class="stat-card" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 12px; padding: 24px; margin: 32px 0; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
   <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 16px;">
@@ -237,7 +237,7 @@
     <div style="color: white; font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;">Did You Know?</div>
   </div>
   <div style="color: white; font-size: 20px; font-weight: 700; line-height: 1.4;">
-    The <code>FULL_NAME</code> VARCHAR2 limit is 240 characters. In Oracle Fusion HCM, concatenating multiple name components in BI Publisher without matching the field size can cause layout errors and truncated output.
+    <code>FULL_NAME</code> in <code>PER_PERSON_NAMES_F</code> is VARCHAR2(2000). In Oracle Fusion HCM, concatenating multiple name components in BI Publisher without matching the field size can cause layout errors and truncated output.
   </div>
 </div>
 
@@ -248,16 +248,16 @@
 
 <p>Similarly, address joins to <code>PER_ADDRESSES_F</code> can create extra rows if you don’t constrain address type and effective window. If you then display “name”, it becomes unclear whether the mismatch is a names table issue or a join grain issue.</p>
 
-<p>That’s why we always start from the oracle hcm tables you know define the correct grain. Use <a href="https://hcm-tables.com/PER_ALL_PEOPLE_F" target="_blank">PER_ALL_PEOPLE_F</a> for the base person scope, use <a href="https://hcm-tables.com/PER_PERSON_NAMES_F" target="_blank">PER_PERSON_NAMES_F</a> for name variants, then only add optional context tables when you can prove the cardinality is still one row per person.</p>
+<p>That’s why we always start from the oracle hcm tables you know define the correct grain. Use <a href="https://hcm-tables.com/table/PER_ALL_PEOPLE_F" target="_blank">PER_ALL_PEOPLE_F</a> for the base person scope, use <a href="https://hcm-tables.com/table/PER_PERSON_NAMES_F" target="_blank">PER_PERSON_NAMES_F</a> for name variants, then only add optional context tables when you can prove the cardinality is still one row per person.</p>
 
 <h2>How to find the right oracle hcm tables and join columns fast (without guessing)</h2>
-<p>The right tables, race/ethnicity codes, and job category mappings take days to find without a guide. This is especially true when you are navigating the oracle hcm tables catalog by module families and trying to build stable joins for oracle fusion hcm.</p>
+<p>This is especially true when you are navigating the oracle hcm tables catalog by module families and trying to build stable joins for oracle fusion hcm.</p>
 
 <p>On our side, we built HCM Tables specifically because Oracle's schema is so complex that even experienced HCM developers need a dedicated search engine for it (14,950 tables, 1.2 million columns). That complexity has a real cost.</p>
 
 <p>So instead of guessing join columns between <code>PER_ALL_PEOPLE_F</code> and <code>PER_PERSON_NAMES_F</code>, you use the join finder style workflow to confirm keys like <code>PERSON_ID</code> and to spot name-type and effective-date filters you must apply.</p>
 
-<p>If your job is report writing and OTBI reporting, this speeds up the “first correct query” moment. If your job is physical SQL for compliance extracts, it shortens the debugging loop because you can validate join paths across PER_ and related tables, including <a href="https://hcm-tables.com/HR_LOCATIONS_ALL" target="_blank">HR_LOCATIONS_ALL</a> when location context affects the output grain.</p>
+<p>If your job is report writing and OTBI reporting, this speeds up the “first correct query” moment. If your job is physical SQL for compliance extracts, it shortens the debugging loop because you can validate join paths across PER_ and related tables, including <a href="https://hcm-tables.com/table/HR_LOCATIONS_ALL" target="_blank">HR_LOCATIONS_ALL</a> when location context affects the output grain.</p>
 
 <h2>Conclusion: the reliable rule for PER_ALL_PEOPLE_F vs PER_PERSON_NAMES_F in oracle cloud hcm</h2>
 <p><strong>PER_ALL_PEOPLE_F vs PER_PERSON_NAMES_F: why name queries fail</strong> boils down to three things in 2026: effective-date misalignment, incorrect name scope assumptions (preferred vs non-preferred), and field-length or output-template truncation. If you fix effective-date joins and filter the population correctly, the “name” stops being a moving target.</p>
@@ -275,11 +275,8 @@
 <h3>Can OTBI reporting reliably join PER_ALL_PEOPLE_F vs PER_PERSON_NAMES_F for name display in 2026?</h3>
 <p>Sometimes, but not reliably for every name-type and effective-dated requirement. OTBI subject areas can hide or abstract grain details, so for strict “current name” logic, physical SQL is usually safer for PER_ALL_PEOPLE_F vs PER_PERSON_NAMES_F joins.</p>
 
-<h3>What happens if my BI Publisher template truncates FULL_NAME from PER_ALL_PEOPLE_F?</h3>
-<p>You can end up thinking your join is wrong when the data is actually correct. The <code>FULL_NAME</code> VARCHAR2 limit is 240 characters, and template field sizes that are too small will truncate output, creating a false appearance of incorrect names in oracle fusion hcm tables.</p>
-
-<h3>How do fast formula and BI Publisher interact with PER_PERSON_NAMES_F joins?</h3>
-<p>fast formula can format or choose which display fields to show, but it cannot correct row multiplication caused by ineffective joins. If PER_ALL_PEOPLE_F vs PER_PERSON_NAMES_F is returning multiple rows, fast formula will format the wrong candidates unless you already filtered the effective-dated dataset.</p>
+<h3>What happens if my BI Publisher template truncates FULL_NAME from PER_PERSON_NAMES_F?</h3>
+<p>You can end up thinking your join is wrong when the data is actually correct. <code>FULL_NAME</code> in <code>PER_PERSON_NAMES_F</code> is VARCHAR2(2000), and template field sizes that are too small will truncate output, creating a false appearance of incorrect names in oracle fusion hcm tables.</p>
 
 <h3>What is the safest join key between PER_ALL_PEOPLE_F and PER_PERSON_NAMES_F?</h3>
 <p>Typically the safest join key is <code>PERSON_ID</code>, but the real safety comes from also applying correct effective-date and name-scope filters. Without those filters, even a perfect key join can still produce incorrect display names in oracle hcm tables.</p>
