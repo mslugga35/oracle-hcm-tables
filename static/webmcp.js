@@ -165,7 +165,7 @@
     var name = normalise(args && args.table_name);
     if (!name) return text('table_name is required.');
 
-    var res = await fetch('data/tables/' + encodeURIComponent(name) + '.json');
+    var res = await fetch('/data/tables/' + encodeURIComponent(name) + '.json');
     if (!res.ok) {
       return text('No Oracle HCM table named "' + name + '". Use search_hcm_tables first.');
     }

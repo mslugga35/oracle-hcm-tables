@@ -1,20 +1,35 @@
-# Cloudflare Pages headers.
+# Cloudflare Pages headers. THIS file is what production serves.
 #
-# The equivalent block in vercel.json has NEVER reached production: this site
-# is served by Cloudflare Pages (hcm-tables.com -> oracle-tables.pages.dev),
-# so Vercel config is inert. Verified 2026-07-30 — the live site sent no
-# Content-Security-Policy and no X-Frame-Options at all.
+# hcm-tables.com -> oracle-tables.pages.dev (Cloudflare Pages). vercel.json
+# carries a copy of the same policy only so Vercel previews behave the same;
+# Vercel does not serve the live domain. tests/csp-headers.test.mjs keeps the
+# two in sync and asserts the policy below.
 #
-# Keep this in sync with vercel.json only if the site ever moves back; today
-# THIS file is the one that takes effect.
-#
-# script-src / connect-src include outgoing-oyster-428.convex.site because the
-# Harbor SEO snippet (harbor-seo.js) is embedded in every page and would be
-# blocked without it.
+# Content-Security-Policy, one origin per real dependency (task ofzusg, 2026-11-30):
+#   script-src   unpkg.com/lucide@0.344.0/ (icons, index.html), AdSense
+#                (pagead2 + tpc.googlesyndication, *.adtrafficquality.google),
+#                GA4 (googletagmanager), Plausible, Harbor SEO snippet
+#                (outgoing-oyster-428.convex.site), Cloudflare Web Analytics
+#                beacon (static.cloudflareinsights.com; injected at the edge,
+#                not in the repo).
+#   connect-src  GA4 collect (*.google-analytics.com, *.analytics.google.com),
+#                AdSense/ad-quality (pagead2, *.adtrafficquality.google,
+#                stats.g.doubleclick.net),
+#                Plausible, Harbor, Cloudflare RUM (cloudflareinsights.com).
+#   frame-src    AdSense ad frames (*.g.doubleclick.net, pagead2,
+#                tpc.googlesyndication.com, www.google.com, ad-quality).
+#   img-src      https: stays broad: AdSense creatives and Harbor infographics
+#                (outgoing-oyster-428.convex.cloud) come from many hosts.
+#   'unsafe-inline' remains in script-src: 83 inline <script> blocks and ~196
+#                inline on*= handlers across 30 pages (plus daily Harbor
+#                articles). Removing it needs a hash/nonce build step; see
+#                docs/engineering-notes/ofzusg.md.
+#   object-src 'none', base-uri 'self', frame-ancestors 'self' and
+#   form-action 'self' mailto: close the injection paths 'unsafe-inline' leaves.
 
 /*
   X-Content-Type-Options: nosniff
   X-Frame-Options: SAMEORIGIN
   X-XSS-Protection: 1; mode=block
   Referrer-Policy: strict-origin-when-cross-origin
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://pagead2.googlesyndication.com https://www.googletagmanager.com https://www.google-analytics.com https://plausible.io https://js.stripe.com https://outgoing-oyster-428.convex.site; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://plausible.io https://www.google-analytics.com https://pagead2.googlesyndication.com https://outgoing-oyster-428.convex.site; frame-src https://js.stripe.com https://pagead2.googlesyndication.com
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com/lucide@0.344.0/ https://pagead2.googlesyndication.com https://tpc.googlesyndication.com https://*.adtrafficquality.google https://www.googletagmanager.com https://plausible.io https://outgoing-oyster-428.convex.site https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://pagead2.googlesyndication.com https://*.adtrafficquality.google https://stats.g.doubleclick.net https://plausible.io https://outgoing-oyster-428.convex.site https://cloudflareinsights.com https://formspree.io; frame-src https://*.g.doubleclick.net https://pagead2.googlesyndication.com https://tpc.googlesyndication.com https://www.google.com https://*.adtrafficquality.google; object-src 'none'; base-uri 'self'; form-action 'self' mailto: https://formspree.io; frame-ancestors 'self'; upgrade-insecure-requests
