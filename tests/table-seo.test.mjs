@@ -65,6 +65,25 @@ test('raw HTML carries only the first SSR_MAX_COLUMNS columns (full list stays b
   assert.ok(buildTableHtml(small).includes('<p class="column-count">2 columns</p>'));
 });
 
+test('column preview size is configurable and bounded', async () => {
+  const { resolveMaxColumns } = await import('../lib/table-seo.mjs');
+  assert.equal(resolveMaxColumns(undefined), 15);
+  assert.equal(resolveMaxColumns(''), 15);
+  assert.equal(resolveMaxColumns('25'), 25);
+  assert.equal(resolveMaxColumns(0), 0);
+  for (const bad of ['-1', '201', '1.5', 'abc', '1e3']) assert.equal(resolveMaxColumns(bad), 15, bad);
+  const t = loadTable('PER_ALL_PEOPLE_F');
+  const rowsFor = (v) => { const h = renderTablePage(indexHtml, t, v); return count(h.slice(h.indexOf('<div id="detail-content">')).split('</table>')[0], /<td class="col-name">/g); };
+  assert.equal(rowsFor('25'), 25);
+  assert.equal(rowsFor('0'), 0);
+  assert.equal(rowsFor(undefined), 15);
+  // Through the Pages Function: env var reaches the render.
+  const { ctx } = fakeContext('/table/PER_ALL_PEOPLE_F');
+  ctx.env.SSR_MAX_COLUMNS = '5';
+  const body = await (await onRequestGet(ctx)).text();
+  assert.equal(count(body.slice(body.indexOf('<div id="detail-content">')).split('</table>')[0], /<td class="col-name">/g), 5);
+});
+
 test('views are labelled View', () => {
   const name = readdirSync(tablesDir).map((f) => f.slice(0, -5)).find((n) => loadTable(n).type === 'VIEW');
   assert.ok(name);

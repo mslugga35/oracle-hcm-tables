@@ -50,7 +50,8 @@ export async function onRequestGet(context) {
     const table = await dataRes.json();
     if (!table || table.name !== name) return new Response(shell, { status: 404, headers });
 
-    const html = renderTablePage(shell, table);
+    // Column preview size: Pages env var SSR_MAX_COLUMNS (default 15, owner 12-08).
+    const html = renderTablePage(shell, table, env.SSR_MAX_COLUMNS);
     if (html === null) return context.next();
     return new Response(html, { status: 200, headers });
   } catch {

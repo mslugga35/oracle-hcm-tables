@@ -113,3 +113,15 @@ first), or revert the merge commit and redeploy. No data or DB changes.
 - Column-level pages (/column/<NAME>) are not built. columns.json is 7.6 MB, too heavy per request; it would need a
   pre-split index (follow-up if the table pages show traction in Search Console).
 - The homepage FAQPage JSON-LD is also served on every table page (pre-existing behaviour of the SPA shell).
+
+## Owner decision 2026-12-08 + configurable preview
+- Matt approved the 15-column preview (owner task de41ow, option A).
+- The size is configurable without code changes: Cloudflare Pages env var `SSR_MAX_COLUMNS` (integer 0-200;
+  unset or invalid = 15). Change it in dashboard > oracle-tables > Settings > Variables; it applies on the next
+  deployment. Tested in tests/table-seo.test.mjs ("configurable and bounded").
+- Deploy is gated on Muse verifying the paywall (owner 12-08). Pre-existing finding from PC2:
+  - the full column data has always been a public static file (/data/tables/<NAME>.json, plus tables.json and
+    columns.json), which the SPA itself downloads;
+  - /api/search-gate only counts views (in-memory per isolate) and never withholds data;
+  - paywallGate fails open on network error.
+  So the daily limit is browser-enforced today, independent of this change.
