@@ -8,9 +8,9 @@
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4971966903803570" crossorigin="anonymous"></script>
 
   <!-- Primary Meta Tags -->
-  <title>Oracle HCM Tables Search - 35,000+ Fusion Cloud Tables</title>
-  <meta name="title" content="Oracle HCM Tables Search - 35,000+ Fusion Cloud Tables">
-  <meta name="description" content="Instantly search 35,000+ Oracle HCM, Fusion Cloud tables and 1.2M+ columns. Find PER_ALL_PEOPLE_F, PAY_RUN_RESULTS, and more. Faster than Oracle docs.">
+  <title>Oracle HCM Tables Search - 14,900+ Fusion Cloud Tables</title>
+  <meta name="title" content="Oracle HCM Tables Search - 14,900+ Fusion Cloud Tables">
+  <meta name="description" content="Instantly search 14,900+ Oracle HCM, Fusion Cloud tables and 695,000+ columns. Find PER_ALL_PEOPLE_F, PAY_RUN_RESULTS, and more. Faster than Oracle docs.">
   <meta name="keywords" content="Oracle HCM tables, Oracle Fusion tables, Oracle Cloud tables, PER_ALL_PEOPLE_F, Oracle HCM schema, Oracle Fusion Cloud, OTBI tables, Oracle database schema, HR tables Oracle">
   <meta name="robots" content="index, follow">
   <meta name="author" content="HCM Tables">
@@ -19,16 +19,16 @@
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://hcm-tables.com/">
-  <meta property="og:title" content="Oracle HCM Tables Search - 35,000+ Oracle Fusion Cloud Tables">
-  <meta property="og:description" content="Instantly search 35,000+ Oracle HCM tables and 1.2M+ columns. The fastest way to find Oracle Fusion Cloud schema documentation.">
+  <meta property="og:title" content="Oracle HCM Tables Search - 14,900+ Oracle Fusion Cloud Tables">
+  <meta property="og:description" content="Instantly search 14,900+ Oracle HCM tables and 695,000+ columns. The fastest way to find Oracle Fusion Cloud schema documentation.">
   <meta property="og:image" content="https://hcm-tables.com/og-image.png">
   <meta property="og:site_name" content="HCM Tables">
 
   <!-- Twitter -->
   <meta property="twitter:card" content="summary_large_image">
   <meta property="twitter:url" content="https://hcm-tables.com/">
-  <meta property="twitter:title" content="Oracle HCM Tables Search - 35,000+ Tables">
-  <meta property="twitter:description" content="Instantly search 35,000+ Oracle HCM, Fusion Cloud tables and 1.2M+ columns. Faster than Oracle docs.">
+  <meta property="twitter:title" content="Oracle HCM Tables Search - 14,900+ Tables">
+  <meta property="twitter:description" content="Instantly search 14,900+ Oracle HCM, Fusion Cloud tables and 695,000+ columns. Faster than Oracle docs.">
   <meta property="twitter:image" content="https://hcm-tables.com/og-image.png">
 
   <!-- Favicon -->
@@ -50,8 +50,8 @@
       "priceCurrency": "USD"
     },
     "featureList": [
-      "Search 35,000+ Oracle tables",
-      "Find columns across 1.2M+ fields",
+      "Search 14,900+ Oracle tables",
+      "Find columns across 695,000+ fields",
       "View table schemas and column types",
       "Cross-module search (HCM, Financials, SCM)"
     ],
@@ -84,7 +84,7 @@
         "name": "What Oracle HCM tables are available?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Oracle HCM Cloud includes 35,000+ tables covering Core HR (PER_*), Payroll (PAY_*), Benefits (BEN_*), Talent Management, Recruiting, and more."
+          "text": "This index covers 14,900+ Oracle Fusion Cloud tables and views: HCM (Core HR PER_*, Payroll PAY_*, Benefits BEN_*, Talent, Recruiting) plus Financials, SCM and CX."
         }
       }
     ]
@@ -1499,7 +1499,7 @@
     <div class="hero-content">
       <div class="badge">
         <i data-lucide="database" style="width:14px;height:14px"></i>
-        <span>35,000+ Tables</span> indexed
+        <span>14,900+ Tables</span> indexed
       </div>
       <h1>Oracle Cloud Tables</h1>
       <p class="subtitle">Instantly search Oracle Fusion Cloud schema documentation</p>
@@ -1526,7 +1526,7 @@
       <button class="paywall-close" onclick="closePaywall()" aria-label="Close payment modal">&times;</button>
       <div class="paywall-icon">🔒</div>
       <h2>You've used your 5 free searches</h2>
-      <p>Unlock unlimited access to 14,950+ Oracle HCM tables and 1.2M columns. Pay what you want — minimum $1.50.</p>
+      <p>Unlock unlimited access to 14,900+ Oracle Fusion tables and 695,000+ columns. Pay what you want — minimum $1.50.</p>
 
       <div class="pwyw-box">
         <label for="pwyw-amount" class="pwyw-label">MINIMUM $1.50</label>
@@ -2178,10 +2178,16 @@
         }
         
         // Update page metadata for SEO
-        document.title = `${table.name} - Oracle ${table.type} | HCM Tables`;
+        // Same strings as lib/table-seo.mjs (server-rendered /table/<NAME>), so the title doesn't change when JS takes over.
+        const typeLabel = String(table.type).toUpperCase() === 'VIEW' ? 'View' : 'Table';
+        document.title = `${table.name} - Oracle Fusion ${typeLabel} Columns | HCM Tables`;
         const metaDesc = document.querySelector('meta[name="description"]');
         if (metaDesc) {
-          metaDesc.content = `${table.name} Oracle Fusion Cloud ${table.type.toLowerCase()} schema. ${(table.columns || []).length} columns. Module: ${table.module || 'HCM'}.`;
+          const nCols = (table.columns || []).length;
+          let d = String(table.description || '').replace(/\s+/g, ' ').trim();
+          if (d.toUpperCase() === String(table.name).toUpperCase()) d = '';
+          if (d.length > 110) d = d.slice(0, 107).replace(/\s+\S*$/, '') + '...';
+          metaDesc.content = `${table.name}: Oracle Fusion Cloud ${typeLabel.toLowerCase()}${table.module ? ` (${table.module})` : ''}.${d ? ` ${d}` : ''} ${nCols} column${nCols === 1 ? '' : 's'} with data types, lengths and descriptions.`;
         }
         const canonical = document.querySelector('link[rel="canonical"]');
         if (canonical) {
@@ -2190,7 +2196,7 @@
         const ogUrl = document.querySelector('meta[property="og:url"]');
         if (ogUrl) ogUrl.content = `https://hcm-tables.com/table/${table.name}`;
         const ogTitle = document.querySelector('meta[property="og:title"]');
-        if (ogTitle) ogTitle.content = `${table.name} - Oracle HCM Table | HCM Tables`;
+        if (ogTitle) ogTitle.content = document.title;
 
         // Determine suffix badge
         const suffixBadge = (() => {
@@ -2335,7 +2341,7 @@
       const searchVal = document.getElementById('search').value.trim();
       const backUrl = searchVal ? '/?q=' + encodeURIComponent(searchVal) : '/';
       window.history.pushState({}, '', backUrl);
-      document.title = 'Oracle HCM Tables Search - 35,000+ Oracle Fusion Cloud Tables';
+      document.title = 'Oracle HCM Tables Search - 14,900+ Oracle Fusion Cloud Tables';
     }
     
     // === BROWSER NAVIGATION ===

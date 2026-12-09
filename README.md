@@ -1,6 +1,6 @@
 # Oracle HCM Tables Search
 
-Fast, searchable database of **35,000+ Oracle Fusion Cloud tables** and **1.2M+ columns**.
+Fast, searchable database of **14,900+ Oracle Fusion Cloud tables and views** and **695,000+ columns**.
 
 **Live:** [hcm-tables.com](https://hcm-tables.com)
 

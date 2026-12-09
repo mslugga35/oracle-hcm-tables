@@ -147,9 +147,12 @@ console.log(`   ✅ Exported ${exportedTables} individual table files`);
 console.log('5. Exporting stats...');
 const stats = db.prepare(`
   SELECT 
-    (SELECT COUNT(*) FROM tables_views WHERE type='TABLE') as tables,
-    (SELECT COUNT(*) FROM tables_views WHERE type='VIEW') as views,
-    (SELECT COUNT(*) FROM columns) as columns,
+    -- tables_views holds the same object once per source (up to 5 rows per name;
+    -- 35,763 rows = 14,950 distinct objects). Count distinct names, and columns of
+    -- one row per name, so the public counts aren't inflated (task pd3mzg).
+    (SELECT COUNT(DISTINCT name) FROM tables_views WHERE type='TABLE') as tables,
+    (SELECT COUNT(DISTINCT name) FROM tables_views WHERE type='VIEW') as views,
+    (SELECT COUNT(*) FROM columns WHERE table_id IN (SELECT MIN(id) FROM tables_views GROUP BY name)) as columns,
     (SELECT COUNT(DISTINCT module_id) FROM tables_views) as modules
 `).get();
 

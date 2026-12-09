@@ -2,7 +2,7 @@ const apiDoc = {
   "openapi": "3.0.0",
   "info": {
     "title": "Oracle HCM Tables API",
-    "description": "REST API for searching Oracle HCM Cloud database tables and columns. Access 35,000+ tables and 1.2M+ columns from Oracle's Human Capital Management suite.",
+    "description": "REST API for searching Oracle HCM Cloud database tables and columns. Access 14,900+ tables and views and 695,000+ columns from Oracle's Human Capital Management suite.",
     "version": "1.0.0",
     "contact": {
       "email": "support@hcm-tables.com"
