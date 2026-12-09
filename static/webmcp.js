@@ -270,7 +270,7 @@
     {
       name: 'search_hcm_tables',
       description:
-        'Search 14,950 Oracle Fusion Cloud HCM tables, views and 1.2M columns by name. ' +
+        'Search 14,950 Oracle Fusion Cloud tables and views and 695,000+ columns by name. ' +
         'Use for questions like "which table holds employee national identifiers" or ' +
         '"find columns named ASSIGNMENT_ID". Counts against the free lookup allowance.',
       inputSchema: {

@@ -5,7 +5,8 @@
 - **Repo:** `github.com/mslugga35/oracle-hcm-tables` (branch: `master`)
 - **Live:** https://hcm-tables.com
 - **Stack:** Vanilla HTML/CSS/JS SPA, static hosting
-- **Data:** 14,950 tables, 1.2M columns, 9.5MB compact column index
+- **Data:** 14,950 distinct tables + views (tables.json repeats names across sources: 35,763 rows), 695,591 columns, 9.5MB compact column index
+- **/table/<NAME>** is server-rendered by `functions/table/[name].js` + `lib/table-seo.mjs` (title, canonical, columns; unknown = 404). Tests: `node --test tests/table-seo.test.mjs`
 
 ## 🚨 DEPLOYMENT — read before touching anything user-facing
 

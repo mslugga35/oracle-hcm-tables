@@ -1,6 +1,6 @@
 # Oracle HCM Tables API v1
 
-REST API for searching Oracle HCM Cloud database tables and columns. Access 35,000+ tables and 1.2M+ columns.
+REST API for searching Oracle HCM Cloud database tables and columns. Access 14,900+ tables and views and 695,000+ columns.
 
 ## Base URL
 ```
