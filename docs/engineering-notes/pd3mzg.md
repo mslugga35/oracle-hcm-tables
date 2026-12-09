@@ -30,7 +30,7 @@ files). 13.6k pre-rendered HTML pages would put it at ~28.7k. A Pages Function a
   - rewrites the title, `meta name=title`/description, canonical, og:url/title/description and
     twitter:url/title/description;
   - adds BreadcrumbList JSON-LD;
-  - marks `#table-detail` active and pre-fills `#detail-content` with the column table, using the SPA's own classes.
+  - marks `#table-detail` active and pre-fills `#detail-content` with the **first 15 columns** (SSR_MAX_COLUMNS) and "N columns (first 15 shown)", using the SPA's own classes. The full list stays behind the SPA paywallGate (5 free table views/day). Serving all columns in raw HTML would let anyone bypass the gate with JS off; raising the cap is an owner pricing decision.
   - Each of the 13 anchors must match exactly once, or it returns null (fall back). All values are HTML-escaped;
     JSON-LD escapes `<`.
 - SPA `showTable` uses the same title/description strings, so nothing flips when JS takes over.
@@ -41,6 +41,7 @@ files). 13.6k pre-rendered HTML pages would put it at ~28.7k. A Pages Function a
 ## Changed claims (before → after)
 | Where | Before | After |
 |---|---|---|
+| og-image.png / og-image.svg (share image), API-README | 35,000+ / 35K+ / 1.2M+ | 14,900+ / 14.9K+ / 695K+ |
 | index.html title, meta, og, twitter, hero badge, JSON-LD features, unlock banner | 35,000+ tables / 1.2M+ columns (banner: 14,950+ … 1.2M) | 14,900+ / 695,000+ |
 | index.html FAQ "What Oracle HCM tables are available?" | "Oracle HCM Cloud includes 35,000+ tables covering Core HR…" | "This index covers 14,900+ Oracle Fusion Cloud tables and views: HCM (…) plus Financials, SCM and CX." |
 | Live counters (stats.json) | 35,602 tables · 1,201,963 columns | 14,789 tables · 695,591 columns (views 161 unchanged) |
@@ -51,8 +52,17 @@ files). 13.6k pre-rendered HTML pages would put it at ~28.7k. A Pages Function a
 Not changed (follow-up): ~30 blog articles mention "35,000+" or "1.2M". They are Harbor-generated content and go
 through the article check / Harbor settings (task dctmot) rather than a hand edit.
 
+## Independent review (Adversarial Evaluator, Sonnet): APPROVE WITH NITS
+| # | Finding | Resolution |
+|---|---|---|
+| 1 MAJOR | Full SSR column list bypasses the paywall | Raw HTML capped at 15 columns; owner decides whether to raise it |
+| 2 MINOR | og-image.png/.svg + API-README still said 35,000+/1.2M+ | Fixed; PNG re-rendered from the SVG (Edge, 1200x630); test covers them |
+| 4 MINOR | Possible double-decoding of the route param | Name now read from the raw path, decoded once; /table/PER%255F… = 404 (test + wrangler) |
+| 6 MINOR | content-encoding could be copied | content-encoding + transfer-encoding dropped |
+| 3 / 5 / 7 | Blog counts; /table/ with trailing slash still soft 200 (pre-existing); $/# names (none shipped) | Not changed: follow-ups |
+
 ## Tests (actual results, PC2, Node 24)
-- `node --test tests/table-seo.test.mjs`: **13/13 pass**. Covers:
+- `node --test tests/table-seo.test.mjs`: **14/14 pass** (after review fixes). Covers:
   - name validation; anchors in the live template;
   - PER_ALL_PEOPLE_F head, canonical, rows and JSON-LD;
   - View labelling; all 14,950 table files valid (template render on a 1-in-97 sample);

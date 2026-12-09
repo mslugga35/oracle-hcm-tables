@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  isValidTableName, renderTablePage, tableTitle, tableDescription, buildTableHtml, REWRITE_ANCHOR_COUNT,
+  isValidTableName, renderTablePage, tableTitle, tableDescription, buildTableHtml, REWRITE_ANCHOR_COUNT, SSR_MAX_COLUMNS,
 } from '../lib/table-seo.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -44,13 +44,25 @@ test('PER_ALL_PEOPLE_F renders its own head and column list', () => {
   assert.ok(!html.includes('<link rel="canonical" href="https://hcm-tables.com/">'));
   assert.ok(html.includes('<section class="table-detail active" id="table-detail">'));
   const body = html.slice(html.indexOf('<div id="detail-content">'));
-  assert.equal(count(body.slice(0, body.indexOf('</table>')), /<td class="col-name">/g), t.columns.length);
+  assert.equal(count(body.slice(0, body.indexOf('</table>')), /<td class="col-name">/g), Math.min(t.columns.length, SSR_MAX_COLUMNS));
   const ld = html.match(/<script type="application\/ld\+json">(\{"@context":"https:\/\/schema.org","@type":"BreadcrumbList".*?)<\/script>/);
   assert.ok(ld, 'breadcrumb JSON-LD present');
   assert.equal(JSON.parse(ld[1]).itemListElement[1].item, url);
   const desc = html.match(/<meta name="description" content="([^"]*)">/)[1];
   assert.match(desc, /^PER_ALL_PEOPLE_F: Oracle Fusion Cloud table/);
   assert.match(desc, new RegExp(`${t.columns.length} columns with data types`));
+});
+
+test('raw HTML carries only the first SSR_MAX_COLUMNS columns (full list stays behind the paywall)', () => {
+  const t = loadTable('PER_ALL_PEOPLE_F');
+  assert.ok(t.columns.length > SSR_MAX_COLUMNS + 5);
+  const frag = buildTableHtml(t);
+  assert.equal(count(frag, /<td class="col-name">/g), SSR_MAX_COLUMNS);
+  assert.ok(frag.includes(`>${t.columns[SSR_MAX_COLUMNS - 1].name}<`));
+  assert.ok(!frag.includes(`>${t.columns[SSR_MAX_COLUMNS].name}<`), 'column 16 is not in the raw HTML');
+  assert.ok(frag.includes(`${t.columns.length} columns (first ${SSR_MAX_COLUMNS} shown)`));
+  const small = { name: 'SMALL_T', type: 'TABLE', columns: [{ name: 'A' }, { name: 'B' }] };
+  assert.ok(buildTableHtml(small).includes('<p class="column-count">2 columns</p>'));
 });
 
 test('views are labelled View', () => {
@@ -146,7 +158,7 @@ test('function: unknown table -> real 404 (was a soft 200)', async () => {
 });
 
 test('function: invalid / traversal names -> 404, never fetched', async () => {
-  for (const p of ['/table/..%2Findex', '/table/%3Cscript%3E', '/table/a%20b', '/table/%E0%A4%A']) {
+  for (const p of ['/table/..%2Findex', '/table/%3Cscript%3E', '/table/a%20b', '/table/%E0%A4%A', '/table/PER%255FALL_PEOPLE_F']) {
     const { ctx } = fakeContext(p);
     assert.equal((await onRequestGet(ctx)).status, 404, p);
   }
@@ -167,8 +179,10 @@ test('SPA client title uses the same format as the server', () => {
 test('public counts match the shipped data (no inflated 35,000+ / 1.2M claims)', () => {
   const stats = JSON.parse(readFileSync(join(staticDir, 'data', 'stats.json'), 'utf8'));
   assert.equal(stats.tables + stats.views, readdirSync(tablesDir).length);
-  for (const f of ['index.html', 'privacy.html', 'terms.html', 'hcm-cookbook.html', 'webmcp.js']) {
-    const s = readFileSync(join(staticDir, f), 'utf8');
-    assert.ok(!/35,000|1\.2M/.test(s), `${f} still has an inflated count`);
+  const files = ['index.html', 'privacy.html', 'terms.html', 'hcm-cookbook.html', 'webmcp.js', 'og-image.svg']
+    .map((f) => join(staticDir, f)).concat([join(root, 'API-README.md'), join(root, 'api', 'v1', 'docs.js')]);
+  for (const f of files) {
+    const s = readFileSync(f, 'utf8');
+    assert.ok(!/35,000|35K\+|1\.2M/.test(s), `${f} still has an inflated count`);
   }
 });

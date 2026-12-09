@@ -21,13 +21,17 @@ function htmlHeaders(from) {
   h.set('cache-control', 'public, max-age=3600');
   h.delete('content-length');
   h.delete('etag');
+  h.delete('content-encoding');
+  h.delete('transfer-encoding');
   return h;
 }
 
 export async function onRequestGet(context) {
-  const { request, env, params } = context;
+  const { request, env } = context;
+  // Read the name from the raw path and decode exactly once (route params may
+  // already be decoded; decoding them again would accept double-encoded URLs).
   let name;
-  try { name = decodeURIComponent(String(params.name || '')); } catch { name = ''; }
+  try { name = decodeURIComponent(new URL(request.url).pathname.replace(/^\/table\//, '')); } catch { name = ''; }
 
   try {
     const shellRes = await env.ASSETS.fetch(new URL('/', request.url));
